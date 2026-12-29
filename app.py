@@ -117,7 +117,7 @@ def calculate_indicators(df):
 # --- ฟังก์ชันให้ AI อ่านรูปภาพ Streaming ---
 def extract_streaming_data(image: Image.Image, api_key: str):
     genai.configure(api_key=api_key)
-    model = genai.GenerativeModel("gemini-2.5-flash")
+    model = genai.GenerativeModel("gemini-3.5-flash-lite")
     prompt = """
     Extract stock data from this Thai Streaming app screenshot.
     Return ONLY a valid JSON object (no markdown, no explanation) with these exact keys:
