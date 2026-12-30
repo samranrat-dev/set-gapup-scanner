@@ -258,7 +258,7 @@ with st.sidebar:
             "SET100 + mai (ทั้งหมด ~140 ตัว)",
             "กำหนดเอง (Watchlist ส่วนตัว)"
         ],
-        index=3
+        index=0
     )
     is_custom_mode = scan_group.startswith("กำหนดเอง")
 
@@ -414,19 +414,23 @@ if active_tab == TAB_OPTIONS[0]:
                         r2_days = max(1.0, (sell_r2 - c) / atr) if sell_r2 else None
 
                         target_for_rr = sell_r2 if sell_r2 else sell_r1
+                        target_days = r2_days if r2_days is not None else r1_days
                         risk = c - sl_vcp
                         rr_vcp = ((target_for_rr - c) / risk) if risk > 0 else 0
 
-                        vcp_results.append({
-                            "Symbol": sym.replace(".BK", ""),
-                            "Category": get_stock_category(sym, c, rvol, val_mb, chg_pct, h, l),
-                            "Price": c, "ChgPct": chg_pct,
-                            "Range10D": range_10d * 100,
-                            "VolRatio": (vol_3d / vol_20d) if vol_20d > 0 else 0,
-                            "SellR1": sell_r1, "R1Pct": ((sell_r1 - c) / c) * 100, "R1Days": r1_days,
-                            "SellR2": sell_r2, "R2Pct": ((sell_r2 - c) / c) * 100 if sell_r2 else 0, "R2Days": r2_days,
-                            "SL": sl_vcp, "SLPct": ((sl_vcp - c) / c) * 100, "RR": rr_vcp
-                        })
+                        # คัดเฉพาะ R:R >= 1.5 และคาดว่าจะถึงเป้าไม่เกิน 5.0 วัน (ยกเว้นโหมดดูหุ้นเอง)
+                        if is_custom_mode or (rr_vcp >= 1.5 and target_days <= 5.0):
+                            vcp_results.append({
+                                "Symbol": sym.replace(".BK", ""),
+                                "Category": get_stock_category(sym, c, rvol, val_mb, chg_pct, h, l),
+                                "Price": c, "ChgPct": chg_pct,
+                                "Range10D": range_10d * 100,
+                                "VolRatio": (vol_3d / vol_20d) if vol_20d > 0 else 0,
+                                "SellR1": sell_r1, "R1Pct": ((sell_r1 - c) / c) * 100, "R1Days": r1_days,
+                                "SellR2": sell_r2, "R2Pct": ((sell_r2 - c) / c) * 100 if sell_r2 else 0, "R2Days": r2_days,
+                                "TargetDays": target_days,
+                                "SL": sl_vcp, "SLPct": ((sl_vcp - c) / c) * 100, "RR": rr_vcp
+                            })
 
                     # --- คัดหุ้นเข้าแท็บที่ 1 (Gap-Up 1 วัน) ---
                     if not is_custom_mode:
@@ -740,15 +744,17 @@ elif active_tab == TAB_OPTIONS[2]:
 # ==================== แท็บที่ 4: หุ้น VCP ฟอร์มตัวรอเบรก ====================
 elif active_tab == TAB_OPTIONS[3]:
     st.subheader("🔥 หุ้น VCP ฟอร์มตัวรอเบรกขึ้นแรง")
-    st.caption("คัดหุ้นขาขึ้นที่ **กรอบ 10 วันแคบ ≤ 7%** • **วอลุ่มแห้ง < 75%** • **จ่อแนวต้าน R1 ≤ 4%** (พร้อม SL ที่ฐานล่าง 10 วัน)")
+    st.caption("คัดเฉพาะ **กรอบ 10 วันแคบ ≤ 7%** • **วอลุ่มแห้ง < 75%** • **จ่อ R1 ≤ 4%** • **R:R ≥ 1.5** • **ถึงเป้า ≤ 5 วัน**")
 
     vcp_data = st.session_state.get("vcp_results", None)
     if vcp_data is None:
         st.info("ℹ️ กรุณากดปุ่ม **สแกนหาหุ้น Top Picks ทันที** ในแท็บที่ 1 ก่อนครับ")
     elif not vcp_data:
-        st.warning("🛑 รอบสแกนล่าสุดยังไม่พบหุ้นที่เข้าเงื่อนไข VCP บีบตัวรอเบรกครับ")
+        st.warning("🛑 รอบสแกนล่าสุดยังไม่พบหุ้น VCP ที่ผ่านเกณฑ์ (R:R ≥ 1.5 และถึงเป้าใน ≤ 5 วัน) ครับ")
     else:
         for r in vcp_data:
+            # คำนวณเวลาถือสูงสุดหลังเบรก (บวกเผื่อ 2 วัน แต่ไม่เกิน 7 วัน)
+            max_hold_after_break = min(7, int(round(r["TargetDays"])) + 2)
             with st.container(border=True):
                 st.markdown(f"### {r['Symbol']} · {r['Category']}")
                 st.markdown(
@@ -756,11 +762,18 @@ elif active_tab == TAB_OPTIONS[3]:
                     f"**กรอบ 10 วัน:** `แคบ {r['Range10D']:.1f}%` &nbsp;|&nbsp; "
                     f"**วอลุ่ม:** `{r['VolRatio']:.2f}x`"
                 )
-                target_lines = f"🎯 **ขายสั้น (R1 - 1 ช่อง):** **`{r['SellR1']:.2f} ฿ ({r['R1Pct']:+.2f}%)`** · คาด **~{r['R1Days']:.1f} วัน**"
+                target_lines = ""
+                if r["R1Pct"] > 0:
+                    target_lines += f"🎯 **ขายสั้น (R1 - 1 ช่อง):** **`{r['SellR1']:.2f} ฿ ({r['R1Pct']:+.2f}%)`** · คาด **~{r['R1Days']:.1f} วัน**"
                 if r["SellR2"]:
-                    target_lines += f"  \n🚀 **ขายหลัก (R2 - 1 ช่อง):** **`{r['SellR2']:.2f} ฿ ({r['R2Pct']:+.2f}%)`** · คาด **~{r['R2Days']:.1f} วัน**"
+                    prefix = "  \n" if target_lines else ""
+                    target_lines += f"{prefix}🚀 **ขายหลัก (R2 - 1 ช่อง):** **`{r['SellR2']:.2f} ฿ ({r['R2Pct']:+.2f}%)`** · คาด **~{r['R2Days']:.1f} วัน**"
                 st.markdown(target_lines)
                 st.markdown(
                     f"🔴 **SL (หลุดฐาน 10 วัน):** `{r['SL']:.2f} ฿ ({r['SLPct']:+.2f}%)` &nbsp;|&nbsp; "
                     f"⚖️ **R:R:** `1 : {r['RR']:.2f}`"
+                )
+                st.info(
+                    f"⏱️ **แผนเวลาถือ (Time Stop):** รอเบรก R1 ไม่เกิน **5–7 วันทำการ**  \n"
+                    f"หากเบรกแล้วถือลุ้นเป้าหลักไม่เกิน **{max_hold_after_break} วัน** (ถ้านิ่งหรือหลุดกลับใต้ R1 ให้คัดออก)"
                 )
