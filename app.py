@@ -6,6 +6,7 @@ import google.generativeai as genai
 from PIL import Image
 import json
 import re
+import os
 from datetime import datetime, timedelta
 
 st.set_page_config(
@@ -123,18 +124,8 @@ def get_stock_category(symbol: str, price: float, rvol: float, value_mb: float, 
 
 @st.cache_data(ttl=600)
 def get_set_index_status():
-    import os
-    cache_path = "data_cache/set_status.json"
-    if os.path.exists(cache_path):
-        try:
-            with open(cache_path, "r", encoding="utf-8") as f:
-                s = json.load(f)
-            if s.get("price") is not None:
-                return s["price"], s["chg"], s["chg_pct"], f"{s['label']} • {s.get('date','')}"
-        except Exception:
-            pass
-    tickers = ["^SET.BK", "TDEX.BK"]
-    for sym in tickers:
+    # ลองดึงสดก่อน
+    for sym in ["^SET.BK", "TDEX.BK"]:
         try:
             df = yf.Ticker(sym).history(period="10d")
             if df is not None and not df.empty:
@@ -144,12 +135,24 @@ def get_set_index_status():
                     prev_close = float(closes.iloc[-2])
                     if np.isnan(last_close) or np.isnan(prev_close) or prev_close == 0:
                         continue
+                    last_date = closes.index[-1].strftime("%Y-%m-%d")
                     chg = last_close - prev_close
                     chg_pct = (chg / prev_close) * 100
                     label = "SET" if sym == "^SET.BK" else "SET (อ้างอิง TDEX)"
-                    return last_close, chg, chg_pct, label
+                    return last_close, chg, chg_pct, f"{label} • {last_date}"
         except Exception:
             continue
+
+    # ถ้าดึงสดไม่ได้ ค่อยดึงจากไฟล์แคช
+    cache_path = "data_cache/set_status.json"
+    if os.path.exists(cache_path):
+        try:
+            with open(cache_path, "r", encoding="utf-8") as f:
+                s = json.load(f)
+            if s.get("price") is not None:
+                return s["price"], s["chg"], s["chg_pct"], f"{s['label']} • {s.get('date','')} (แคช)"
+        except Exception:
+            pass
     return None, 0.0, 0.0, "SET"
 
 def calc_trade_plan(entry_price: float, today_low: float, atr: float = 0.0, tp1_pct: float = 2.5, tp2_pct: float = 5.0, sl_pct: float = 2.5):
@@ -272,7 +275,7 @@ with st.sidebar:
             "SET100 + mai (ทั้งหมด ~140 ตัว)",
             "กำหนดเอง (Watchlist ส่วนตัว)"
         ],
-        index=3
+        index=0
     )
     is_custom_mode = scan_group.startswith("กำหนดเอง")
 
@@ -373,10 +376,10 @@ if active_tab == TAB_OPTIONS[0]:
             results = []
             swing_results = []
             vcp_results = []
-            import os
+
             cache_pkl = "data_cache/stocks_data.pkl"
             meta_path = "data_cache/meta.json"
-            
+
             # 1. ลองโหลดสดจาก Yahoo Finance ก่อน
             end_date = datetime.now() + timedelta(days=1)
             start_date = end_date - timedelta(days=180)
@@ -389,16 +392,14 @@ if active_tab == TAB_OPTIONS[0]:
                 progress=False
             )
 
-            # 2. เช็กว่ามีไฟล์แคชไหม และเทียบวันที่ล่าสุดกัน
+            # 2. เช็กเทียบวันที่กับไฟล์แคช (ถ้ามี)
             use_cache = False
             if (not is_custom_mode) and os.path.exists(cache_pkl):
                 try:
                     cached_data = pd.read_pickle(cache_pkl)
-                    # ถ้าโหลดสดมาได้ข้อมูลว่าง ให้ใช้แคชแทน
                     if data is None or data.empty:
                         use_cache = True
                     else:
-                        # เทียบวันที่ล่าสุดของข้อมูลสด vs แคช (ดูจาก PTT.BK เป็นตัวแทน)
                         live_dates = data["PTT.BK"]["Close"].dropna().index if "PTT.BK" in data.columns.levels[0] else []
                         cache_dates = cached_data["PTT.BK"]["Close"].dropna().index if "PTT.BK" in cached_data.columns.levels[0] else []
                         if len(cache_dates) > 0 and (len(live_dates) == 0 or live_dates[-1] < cache_dates[-1]):
@@ -411,9 +412,12 @@ if active_tab == TAB_OPTIONS[0]:
                 if os.path.exists(meta_path):
                     with open(meta_path, "r", encoding="utf-8") as f:
                         meta = json.load(f)
-                    st.caption(f"📦 Yahoo ส่งข้อมูลช้ากว่าปกติ ระบบจึงสลับมาใช้ข้อมูลล่าสุดที่บันทึกไว้เมื่อ: **{meta.get('updated_at', '')}**")
+                    st.caption(f"📦 ใช้ข้อมูลแคชที่บันทึกไว้เมื่อ: **{meta.get('updated_at', '')}**")
             else:
                 st.caption("🌐 ใช้ข้อมูลสดจาก Yahoo Finance")
+
+            # แสดงวันที่ของข้อมูลล่าสุดที่ใช้คำนวณ
+            latest_data_date = ""
             for i, sym in enumerate(selected_universe):
                 progress.progress((i + 1) / len(selected_universe), text=f"วิเคราะห์ {sym.replace('.BK', '')}")
                 try:
@@ -426,6 +430,9 @@ if active_tab == TAB_OPTIONS[0]:
 
                     df = df.dropna()
                     if len(df) < 55: continue
+                    if not latest_data_date:
+                        latest_data_date = df.index[-1].strftime("%Y-%m-%d")
+
                     df = calculate_indicators(df)
                     t, p = df.iloc[-1], df.iloc[-2]
                     o, h, l, c, v = float(t['Open']), float(t['High']), float(t['Low']), float(t['Close']), float(t['Volume'])
@@ -485,7 +492,6 @@ if active_tab == TAB_OPTIONS[0]:
                         risk = c - sl_vcp
                         rr_vcp = ((target_for_rr - c) / risk) if risk > 0 else 0
 
-                        # คัดเฉพาะ R:R >= 1.5 และคาดว่าจะถึงเป้าไม่เกิน 5.0 วัน (ยกเว้นโหมดดูหุ้นเอง)
                         if is_custom_mode or (rr_vcp >= vcp_min_rr and target_days <= vcp_max_days):
                             vcp_results.append({
                                 "Symbol": sym.replace(".BK", ""),
@@ -552,6 +558,7 @@ if active_tab == TAB_OPTIONS[0]:
                     continue
 
             progress.empty()
+            st.session_state["latest_data_date"] = latest_data_date
             st.session_state["swing_results"] = sorted(
                 swing_results,
                 key=lambda x: (x["UpsidePct"], -x["EstDays"]),
@@ -569,6 +576,10 @@ if active_tab == TAB_OPTIONS[0]:
             )[:max_picks]
 
     gapup_data = st.session_state.get("gapup_results", None)
+    saved_date = st.session_state.get("latest_data_date", "")
+    if saved_date:
+        st.caption(f"📅 **วันที่ของข้อมูลราคาปิดล่าสุด:** `{saved_date}`")
+
     if gapup_data is not None:
         if not gapup_data:
             st.warning(f"🛑 ไม่มีหุ้นผ่านเกณฑ์ {min_score} คะแนน (ช่วง +{min_chg_pct:.1f}% ถึง +{max_chg_pct:.1f}%)")
@@ -820,7 +831,6 @@ elif active_tab == TAB_OPTIONS[3]:
         st.warning(f"🛑 รอบสแกนล่าสุดยังไม่พบหุ้น VCP ที่ผ่านเกณฑ์ (R:R ≥ {vcp_min_rr:.1f} และถึงเป้าใน ≤ {vcp_max_days} วัน) ครับ")
     else:
         for r in vcp_data:
-            # คำนวณเวลาถือสูงสุดหลังเบรก (บวกเผื่อ 2 วัน แต่ไม่เกิน 7 วัน)
             max_hold_after_break = min(7, int(round(r["TargetDays"])) + 2)
             with st.container(border=True):
                 st.markdown(f"### {r['Symbol']} · {r['Category']}")
