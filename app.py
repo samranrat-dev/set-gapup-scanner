@@ -420,16 +420,28 @@ with tab1:
                             r1_diff = r["R1"] - r["Price"]
                             r1_pct = (r1_diff / r["Price"]) * 100
                             r1_days_str = f", คาด **~{r1_diff / r['ATR']:.1f} วัน**" if r["ATR"] > 0 else ""
-                            r_text = f"🧱 **แนวต้านบนกราฟ:**  \n**R1 = {r['R1']:.2f} ฿** (ห่าง **+{r1_diff:.2f} ฿** / **+{r1_pct:.2f}%**{r1_days_str})"
+
+                            # คำนวณราคาขายดักหน้าแนวต้าน (R1 - 1 ช่อง Tick Size)
+                            sell_r1 = round(r["R1"] - get_tick_size(r["R1"]), 2)
+                            sell_diff = sell_r1 - r["Price"]
+                            sell_pct = (sell_diff / r["Price"]) * 100
+
+                            r_text = (
+                                f"🧱 **แนวต้านบนกราฟ:**  \n"
+                                f"**R1 = {r['R1']:.2f} ฿** (ห่าง **+{r1_diff:.2f} ฿** / **+{r1_pct:.2f}%**{r1_days_str})  \n"
+                                f"🎯 **แนะนำตั้งขาย (R1 - 1 ช่อง):** **`{sell_r1:.2f} ฿`** (กำไร **`{sell_diff:+.2f} ฿`** / **`{sell_pct:+.2f}%`**)"
+                            )
                             if r["R2"]:
                                 r2_diff = r["R2"] - r["Price"]
                                 r2_pct = (r2_diff / r["Price"]) * 100
                                 r2_days_str = f", คาด **~{r2_diff / r['ATR']:.1f} วัน**" if r["ATR"] > 0 else ""
-                                r_text += f"  \n**R2 = {r['R2']:.2f} ฿** (ห่าง **+{r2_diff:.2f} ฿** / **+{r2_pct:.2f}%**{r2_days_str})"
+                                sell_r2 = round(r["R2"] - get_tick_size(r["R2"]), 2)
+                                sell_r2_pct = ((sell_r2 - r["Price"]) / r["Price"]) * 100
+                                r_text += (
+                                    f"  \n**R2 = {r['R2']:.2f} ฿** (ห่าง **+{r2_diff:.2f} ฿** / **+{r2_pct:.2f}%**{r2_days_str})  \n"
+                                    f"🎯 **ขายดัก R2 (-1 ช่อง):** **`{sell_r2:.2f} ฿`** (กำไร **`{sell_r2_pct:+.2f}%`**)"
+                                )
                             st.info(r_text)
-                            if pl['tp1'] > r["R1"]:
-                                front_r1 = round(r["R1"] - get_tick_size(r["R1"]), 2)
-                                st.caption(f"💡 *TP1 ({pl['tp1']:.2f}) สูงกว่า R1 ({r['R1']:.2f}) แนะนำขายดักที่ **{front_r1:.2f} ฿** หรือ **{r['R1']:.2f} ฿***")
                         else:
                             st.success("🚀 **Blue Sky:** เบรกสูงสุดในรอบ 6 เดือน ไม่มีแนวต้านเดิมขวางทาง!")
 
@@ -551,16 +563,27 @@ with tab2:
                                     r1_diff = r1 - price
                                     r1_pct = (r1_diff / price) * 100
                                     r1_days_str = f", คาด **~{r1_diff / atr:.1f} วัน**" if atr > 0 else ""
-                                    r_text = f"🧱 **แนวต้านบนกราฟ:**  \n**R1 = {r1:.2f} ฿** (ห่าง **+{r1_diff:.2f} ฿** / **+{r1_pct:.2f}%**{r1_days_str})"
+
+                                    sell_r1 = round(r1 - get_tick_size(r1), 2)
+                                    sell_diff = sell_r1 - price
+                                    sell_pct = (sell_diff / price) * 100
+
+                                    r_text = (
+                                        f"🧱 **แนวต้านบนกราฟ:**  \n"
+                                        f"**R1 = {r1:.2f} ฿** (ห่าง **+{r1_diff:.2f} ฿** / **+{r1_pct:.2f}%**{r1_days_str})  \n"
+                                        f"🎯 **แนะนำตั้งขาย (R1 - 1 ช่อง):** **`{sell_r1:.2f} ฿`** (กำไร **`{sell_diff:+.2f} ฿`** / **`{sell_pct:+.2f}%`**)"
+                                    )
                                     if r2:
                                         r2_diff = r2 - price
                                         r2_pct = (r2_diff / price) * 100
                                         r2_days_str = f", คาด **~{r2_diff / atr:.1f} วัน**" if atr > 0 else ""
-                                        r_text += f"  \n**R2 = {r2:.2f} ฿** (ห่าง **+{r2_diff:.2f} ฿** / **+{r2_pct:.2f}%**{r2_days_str})"
+                                        sell_r2 = round(r2 - get_tick_size(r2), 2)
+                                        sell_r2_pct = ((sell_r2 - price) / price) * 100
+                                        r_text += (
+                                            f"  \n**R2 = {r2:.2f} ฿** (ห่าง **+{r2_diff:.2f} ฿** / **+{r2_pct:.2f}%**{r2_days_str})  \n"
+                                            f"🎯 **ขายดัก R2 (-1 ช่อง):** **`{sell_r2:.2f} ฿`** (กำไร **`{sell_r2_pct:+.2f}%`**)"
+                                        )
                                     st.info(r_text)
-                                    if plan['tp1'] > r1:
-                                        front_r1 = round(r1 - get_tick_size(r1), 2)
-                                        st.caption(f"💡 *TP1 ({plan['tp1']:.2f}) สูงกว่า R1 ({r1:.2f}) แนะนำขายดักที่ **{front_r1:.2f} ฿** หรือ **{r1:.2f} ฿***")
                                 else:
                                     st.success("🚀 **Blue Sky:** เบรกสูงสุดในรอบ 6 เดือน ไม่มีแนวต้านเดิมขวางทาง!")
 
@@ -591,11 +614,19 @@ with tab3:
     else:
         for r in swing_data:
             pl = r["Plan"]
+            sell_r1 = round(r["R1"] - get_tick_size(r["R1"]), 2)
+            sell_diff = sell_r1 - r["Price"]
+            sell_pct = (sell_diff / r["Price"]) * 100
+
             with st.container(border=True):
                 st.markdown(f"### {r['Symbol']} · {r['Category']}")
                 st.markdown(
                     f"**ราคา:** `{r['Price']:.2f} ฿ ({r['ChgPct']:+.2f}%)` &nbsp;|&nbsp; "
                     f"**R1:** `{r['R1']:.2f} ฿` (อัพไซด์ **+{r['R1Diff']:.2f} ฿ / +{r['UpsidePct']:.2f}%**)"
+                )
+                st.markdown(
+                    f"🎯 **แนะนำตั้งขาย (R1 - 1 ช่อง):** **`{sell_r1:.2f} ฿`** "
+                    f"(กำไร **`{sell_diff:+.2f} ฿`** / **`{sell_pct:+.2f}%`**)"
                 )
                 st.markdown(
                     f"**ระยะวิ่งเฉลี่ย (ATR):** `{r['ATR']:.2f} ฿/วัน` &nbsp;|&nbsp; "
