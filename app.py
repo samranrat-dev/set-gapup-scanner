@@ -24,39 +24,40 @@ div[data-testid="stRadio"] > label {
 }
 /* จัดปุ่ม 4 แท็บเป็น 2x2 */
 div[data-testid="stRadio"] div[role="radiogroup"] {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px !important;
 }
-div[data-testid="stRadio"] div[role="radiogroup"] > label {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    background-color: #f0f2f6;
-    border-radius: 10px;
-    padding: 10px 6px;
+/* ตกแต่งกรอบปุ่ม */
+div[data-testid="stRadio"] div[role="radiogroup"] label {
+    display: flex !important;
+    justify-content: center !important;
+    align-items: center !important;
+    background-color: #f0f2f6 !important;
+    border-radius: 10px !important;
+    padding: 10px 6px !important;
     margin: 0 !important;
-    border: 1px solid #d9dce3;
-    font-weight: 600;
-    font-size: 0.92rem;
-    text-align: center;
-    cursor: pointer;
-    width: 100%;
+    border: 1px solid #d9dce3 !important;
+    font-weight: 600 !important;
+    font-size: 0.90rem !important;
+    text-align: center !important;
+    cursor: pointer !important;
+    width: 100% !important;
 }
-/* ซ่อนวงกลมหน้าปุ่ม */
-div[data-testid="stRadio"] div[role="radiogroup"] > label > div:first-child {
+/* ซ่อนจุดวงกลมหน้าปุ่ม */
+div[data-testid="stRadio"] div[role="radiogroup"] label > div:first-child {
     display: none !important;
 }
 /* สีปุ่มที่กำลังเลือกอยู่ */
-div[data-testid="stRadio"] div[role="radiogroup"] > label:has(input:checked) {
-    background-color: #ff4b4b;
+div[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) {
+    background-color: #ff4b4b !important;
     color: white !important;
-    border-color: #ff4b4b;
+    border-color: #ff4b4b !important;
 }
-div[data-testid="stRadio"] div[role="radiogroup"] > label > div:last-child p {
-    margin: 0;
-    color: inherit;
-    font-weight: 600;
+div[data-testid="stRadio"] div[role="radiogroup"] label p {
+    margin: 0 !important;
+    color: inherit !important;
+    font-weight: 600 !important;
 }
 </style>
 """, unsafe_allow_html=True)
@@ -300,7 +301,7 @@ with st.sidebar:
         min_score, min_val, max_picks = 0, 0.0, len(selected_universe)
 
 # --- ส่วนหัว + แถบเตือนสภาวะตลาดรวม SET Index ---
-st.markdown("<h3 style='margin-top:0; margin-bottom:0.4rem;'>🚀 SET Gap-Up Scanner Pro</h3>", unsafe_allow_html=True)
+st.markdown("<h4 style='margin-top:0; margin-bottom:0.4rem; white-space:nowrap;'>🚀 SET Gap-Up Scanner Pro</h4>", unsafe_allow_html=True)
 set_val, set_chg, set_chg_pct, set_label = get_set_index_status()
 if set_val is not None:
     if set_chg_pct <= -1.0:
