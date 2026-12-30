@@ -121,7 +121,40 @@ def get_stock_category(symbol: str, price: float, rvol: float, value_mb: float, 
     if is_speculative:
         return f"{cat} | ⚠️ เสี่ยงหุ้นซิ่ง/ปั่น"
     return cat
+def get_data_freshness_badge(date_str: str):
+    """เทียบกับวันทำการล่าสุดของตลาด (จันทร์-ศุกร์) เพื่อไม่ให้วันเสาร์-อาทิตย์ขึ้นเตือนสีแดง"""
+    if not date_str:
+        return "warning", "⚠️ ไม่ทราบวันที่ข้อมูล"
+    try:
+        # เวลาปัจจุบันประเทศไทย (UTC+7)
+        today_th = (datetime.utcnow() + timedelta(hours=7)).date()
+        data_date = datetime.strptime(date_str[:10], "%Y-%m-%d").date()
 
+        # หา "วันทำการล่าสุด" ที่ตลาดควรมีข้อมูล
+        latest_trading_day = today_th
+        if latest_trading_day.weekday() == 5:      # วันเสาร์ -> ถอยไปวันศุกร์
+            latest_trading_day -= timedelta(days=1)
+        elif latest_trading_day.weekday() == 6:    # วันอาทิตย์ -> ถอยไปวันศุกร์
+            latest_trading_day -= timedelta(days=2)
+
+        # ถ้าข้อมูลตรงกับวันทำการล่าสุดแล้ว (รวมถึงเสาร์-อาทิตย์ที่ดูข้อมูลวันศุกร์)
+        if data_date >= latest_trading_day:
+            return "success", f"🟢 **ข้อมูลล่าสุด** (`{data_date}`)"
+
+        # นับจำนวนวันทำการที่หายไป (ไม่นับเสาร์-อาทิตย์)
+        missing_bdays = 0
+        cur = data_date + timedelta(days=1)
+        while cur <= latest_trading_day:
+            if cur.weekday() < 5:  # นับเฉพาะจันทร์(0)-ศุกร์(4)
+                missing_bdays += 1
+            cur += timedelta(days=1)
+
+        if missing_bdays == 1:
+            return "warning", f"🟡 **ข้อมูลช้าไป 1 วันทำการ** (`{data_date}`)"
+        else:
+            return "error", f"🔴 **ข้อมูลเก่า: ช้าไป {missing_bdays} วันทำการ** (`{data_date}`) — ระวังข้อมูลไม่เป็นปัจจุบัน!"
+    except Exception:
+        return "info", f"ℹ️ ข้อมูลวันที่ `{date_str}`"
 @st.cache_data(ttl=600)
 def get_set_index_status():
     # ลองดึงสดก่อน
@@ -578,8 +611,15 @@ if active_tab == TAB_OPTIONS[0]:
     gapup_data = st.session_state.get("gapup_results", None)
     saved_date = st.session_state.get("latest_data_date", "")
     if saved_date:
-        st.caption(f"📅 **วันที่ของข้อมูลราคาปิดล่าสุด:** `{saved_date}`")
-
+        level, badge_text = get_data_freshness_badge(saved_date)
+        if level == "success":
+            st.success(badge_text)
+        elif level == "warning":
+            st.warning(badge_text)
+        elif level == "error":
+            st.error(badge_text)
+        else:
+            st.info(badge_text)
     if gapup_data is not None:
         if not gapup_data:
             st.warning(f"🛑 ไม่มีหุ้นผ่านเกณฑ์ {min_score} คะแนน (ช่วง +{min_chg_pct:.1f}% ถึง +{max_chg_pct:.1f}%)")
