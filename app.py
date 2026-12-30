@@ -210,7 +210,7 @@ with st.sidebar:
             "mai (หุ้นเล็ก/เติบโต)",
             "SET100 + mai (ทั้งหมด ~140 ตัว)"
         ],
-        index=0
+        index=3
     )
     if scan_group.startswith("SET50"):
         selected_universe = [f"{s}.BK" for s in sorted(SET50_LIST)]
