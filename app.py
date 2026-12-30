@@ -18,12 +18,17 @@ st.set_page_config(
 # --- CSS สำหรับจัดปุ่มแท็บ 2x2 บนมือถือ ---
 st.markdown("""
 <style>
-div[data-testid="stRadio"] > div {
+/* ซ่อนหัวข้อ 'เลือกหน้าจอ' */
+div[data-testid="stRadio"] > label {
+    display: none !important;
+}
+/* จัดปุ่ม 4 แท็บเป็น 2x2 */
+div[data-testid="stRadio"] div[role="radiogroup"] {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
 }
-div[data-testid="stRadio"] label {
+div[data-testid="stRadio"] div[role="radiogroup"] > label {
     display: flex;
     justify-content: center;
     align-items: center;
@@ -38,15 +43,17 @@ div[data-testid="stRadio"] label {
     cursor: pointer;
     width: 100%;
 }
-div[data-testid="stRadio"] label:has(input:checked) {
+/* ซ่อนวงกลมหน้าปุ่ม */
+div[data-testid="stRadio"] div[role="radiogroup"] > label > div:first-child {
+    display: none !important;
+}
+/* สีปุ่มที่กำลังเลือกอยู่ */
+div[data-testid="stRadio"] div[role="radiogroup"] > label:has(input:checked) {
     background-color: #ff4b4b;
     color: white !important;
     border-color: #ff4b4b;
 }
-div[data-testid="stRadio"] label > div:first-child {
-    display: none;
-}
-div[data-testid="stRadio"] label > div:last-child p {
+div[data-testid="stRadio"] div[role="radiogroup"] > label > div:last-child p {
     margin: 0;
     color: inherit;
     font-weight: 600;
@@ -293,7 +300,7 @@ with st.sidebar:
         min_score, min_val, max_picks = 0, 0.0, len(selected_universe)
 
 # --- ส่วนหัว + แถบเตือนสภาวะตลาดรวม SET Index ---
-st.title("🚀 SET Gap-Up Scanner Pro")
+st.markdown("<h3 style='margin-top:0; margin-bottom:0.4rem;'>🚀 SET Gap-Up Scanner Pro</h3>", unsafe_allow_html=True)
 set_val, set_chg, set_chg_pct, set_label = get_set_index_status()
 if set_val is not None:
     if set_chg_pct <= -1.0:
