@@ -370,15 +370,21 @@ with st.sidebar:
 st.markdown("<h4 style='margin-top:0; margin-bottom:0.4rem; white-space:nowrap;'>🚀 SET Gap-Up Scanner Pro</h4>", unsafe_allow_html=True)
 set_val, set_chg, set_chg_pct, set_label = get_set_index_status()
 if set_val is not None:
+    # ดึงวันที่ (YYYY-MM-DD) ออกจาก set_label เพื่อส่งไปเช็กความสดของข้อมูล
+    date_match = re.search(r"\d{4}-\d{2}-\d{2}", set_label)
+    freshness_tag = ""
+    if date_match:
+        _, badge_text = get_data_freshness_badge(date_match.group(0))
+        freshness_tag = f"  \n{badge_text}"
+
     if set_chg_pct <= -1.0:
-        st.error(f"⚠️ **สภาวะตลาดรวม ({set_label}):** {set_val:,.2f} ({set_chg:+.2f} / {set_chg_pct:+.2f}%) — ตลาดลบหนัก! แนะนำลดขนาดไม้หรือถือเงินสด")
+        st.error(f"⚠️ **สภาวะตลาดรวม ({set_label}):** {set_val:,.2f} ({set_chg:+.2f} / {set_chg_pct:+.2f}%) — ตลาดลบหนัก! แนะนำลดขนาดไม้หรือถือเงินสด{freshness_tag}")
     elif set_chg_pct <= -0.3:
-        st.warning(f"🟡 **สภาวะตลาดรวม ({set_label}):** {set_val:,.2f} ({set_chg:+.2f} / {set_chg_pct:+.2f}%) — ตลาดผันผวน คัดเฉพาะตัวเกรด A+ เท่านั้น")
+        st.warning(f"🟡 **สภาวะตลาดรวม ({set_label}):** {set_val:,.2f} ({set_chg:+.2f} / {set_chg_pct:+.2f}%) — ตลาดผันผวน คัดเฉพาะตัวเกรด A+ เท่านั้น{freshness_tag}")
     else:
-        st.success(f"🟢 **สภาวะตลาดรวม ({set_label}):** {set_val:,.2f} ({set_chg:+.2f} / {set_chg_pct:+.2f}%) — ตลาดเอื้อต่อการเทรดเปิดโดด")
+        st.success(f"🟢 **สภาวะตลาดรวม ({set_label}):** {set_val:,.2f} ({set_chg:+.2f} / {set_chg_pct:+.2f}%) — ตลาดเอื้อต่อการเทรดเปิดโดด{freshness_tag}")
 else:
     st.info("ℹ️ ไม่สามารถดึงข้อมูลดัชนีตลาดรวมได้ชั่วคราว (ยังกดสแกนหุ้นได้ตามปกติครับ)")
-
 # --- แถบเมนู 4 แท็บ แบ่งเป็น 2 บรรทัด (2x2 ไม่ต้องเลื่อนซ้ายขวา) ---
 TAB_OPTIONS = [
     "🔍 1. Gap-Up (1 วัน)",
