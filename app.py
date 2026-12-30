@@ -526,6 +526,7 @@ if active_tab == TAB_OPTIONS[0]:
                                 "Price": c, "ChgPct": chg_pct,
                                 "Range10D": range_10d * 100,
                                 "VolRatio": (vol_3d / vol_20d) if vol_20d > 0 else 0,
+                                "R1": r1,
                                 "SellR1": sell_r1, "R1Pct": ((sell_r1 - c) / c) * 100, "R1Days": r1_days,
                                 "SellR2": sell_r2, "R2Pct": ((sell_r2 - c) / c) * 100 if sell_r2 else 0, "R2Days": r2_days,
                                 "TargetDays": target_days,
@@ -884,7 +885,9 @@ elif active_tab == TAB_OPTIONS[3]:
                     f"🔴 **SL (หลุดฐาน 10 วัน):** `{r['SL']:.2f} ฿ ({r['SLPct']:+.2f}%)` &nbsp;|&nbsp; "
                     f"⚖️ **R:R:** `1 : {r['RR']:.2f}`"
                 )
+                r1_val = r.get("R1", r["SellR1"])
                 st.info(
-                    f"⏱️ **แผนเวลาถือ (Time Stop):** รอเบรก R1 ไม่เกิน **5–7 วันทำการ**  \n"
-                    f"หากเบรกแล้วถือลุ้นเป้าหลักไม่เกิน **{max_hold_after_break} วัน** (ถ้านิ่งหรือหลุดกลับใต้ R1 ให้คัดออก)"
+                    f"⏱️ **แผนเวลาถือ (Time Stop):** รอเบรก **R1 ({r1_val:.2f} ฿)** ไม่เกิน **5–7 วันทำการ**  \n"
+                    f"หากเบรกแล้วถือลุ้นเป้าหลักไม่เกิน **{max_hold_after_break} วัน** "
+                    f"(ถ้านิ่งหรือหลุดกลับใต้ **`{r1_val:.2f} ฿`** ให้คัดออก)"
                 )
