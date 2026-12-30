@@ -203,21 +203,28 @@ with st.sidebar:
 
     st.subheader("📂 กลุ่มหุ้นที่ต้องการสแกน")
     scan_group = st.selectbox(
-        "เลือกกลุ่มหุ้น (ป้องกันโดนบล็อก)",
+        "เลือกกลุ่มหุ้น",
         options=[
             "SET100 (ค่าตั้งต้น - แนะนำ)",
             "SET50 (เฉพาะหุ้นใหญ่ 50 ตัว)",
             "mai (หุ้นเล็ก/เติบโต)",
-            "SET100 + mai (ทั้งหมด ~140 ตัว)"
+            "SET100 + mai (ทั้งหมด ~140 ตัว)",
+            "กำหนดเอง (Watchlist ส่วนตัว)"
         ],
-        index=3
+        index=0
     )
+    is_custom_mode = scan_group.startswith("กำหนดเอง")
+
     if scan_group.startswith("SET50"):
         selected_universe = [f"{s}.BK" for s in sorted(SET50_LIST)]
     elif scan_group.startswith("mai"):
         selected_universe = [f"{s}.BK" for s in sorted(MAI_LIST)]
     elif scan_group.startswith("SET100 + mai"):
         selected_universe = [f"{s}.BK" for s in sorted(SET50_LIST | SET100_ONLY | MAI_LIST)]
+    elif is_custom_mode:
+        custom_raw = st.text_input("พิมพ์ชื่อหุ้นคั่นด้วยลูกน้ำ (,)", value="PTT, KBANK, MBK, PSL")
+        selected_universe = [f"{s.strip().upper()}.BK" for s in custom_raw.split(",") if s.strip()]
+        st.success("✨ **โหมดดูหุ้นเอง:** ยกเลิกตัวกรองทั้งหมดให้อัตโนมัติ แสดงข้อมูลครบทุกตัวที่พิมพ์")
     else:
         selected_universe = [f"{s}.BK" for s in sorted(SET50_LIST | SET100_ONLY)]
 
@@ -228,14 +235,20 @@ with st.sidebar:
     tp1_setting = st.slider("เป้าเปิดโดดปลอดภัย TP1 (%)", 1.0, 5.0, 2.5, step=0.5)
     tp2_setting = st.slider("เป้าวิ่งแรง TP2 (%)", 3.0, 10.0, 5.0, step=0.5)
     sl_setting = st.slider("จุดยอมแพ้ Stop Loss (%)", 1.0, 5.0, 2.5, step=0.5)
-    st.divider()
-    st.subheader("🛡️ กรองช่วงการบวก (กันดอย)")
-    min_chg_pct = st.number_input("บวกขั้นต่ำ (%)", 0.0, 5.0, 0.5, step=0.5)
-    max_chg_pct = st.number_input("บวกสูงสุดไม่เกิน (%)", 3.0, 15.0, 6.5, step=0.5)
-    st.divider()
-    min_score = st.slider("คะแนนขั้นต่ำ (แท็บ 1)", 50, 95, 75, step=5)
-    min_val = st.number_input("มูลค่าซื้อขายขั้นต่ำ (ล้านบาท)", 5, 500, 30, step=10)
-    max_picks = st.selectbox("จำนวน Top Picks", [1, 2, 3, 5], index=2)
+
+    # ซ่อน/ปิดตัวกรองอัตโนมัติเมื่อเลือกโหมดดูหุ้นเอง
+    if not is_custom_mode:
+        st.divider()
+        st.subheader("🛡️ กรองช่วงการบวก (กันดอย)")
+        min_chg_pct = st.number_input("บวกขั้นต่ำ (%)", 0.0, 5.0, 0.5, step=0.5)
+        max_chg_pct = st.number_input("บวกสูงสุดไม่เกิน (%)", 3.0, 15.0, 6.5, step=0.5)
+        st.divider()
+        min_score = st.slider("คะแนนขั้นต่ำ (แท็บ 1)", 50, 95, 75, step=5)
+        min_val = st.number_input("มูลค่าซื้อขายขั้นต่ำ (ล้านบาท)", 5, 500, 30, step=10)
+        max_picks = st.selectbox("จำนวน Top Picks", [1, 2, 3, 5], index=2)
+    else:
+        min_chg_pct, max_chg_pct = -100.0, 100.0
+        min_score, min_val, max_picks = 0, 0.0, len(selected_universe)
 
 # --- ส่วนหัว + แถบเตือนสภาวะตลาดรวม SET Index ---
 st.title("🚀 SET Gap-Up Scanner Pro")
@@ -254,20 +267,37 @@ tab1, tab2, tab3 = st.tabs(["🔍 1. สแกน Gap-Up (1 วัน)", "📸 2
 
 # ==================== แท็บที่ 1: สแกนหุ้น ====================
 with tab1:
-    st.caption(f"กลุ่ม: **{scan_group}** ({len(selected_universe)} ตัว) • เปลี่ยนได้ที่เมนูซ้าย (`>>`)")
-    if st.button("🔍 สแกนหาหุ้น Top Picks ทันที", type="primary", use_container_width=True):
-        progress = st.progress(0, text="กำลังดึงข้อมูลหุ้น...")
-        results = []
-        swing_results = []
-        end_date = datetime.now() + timedelta(days=1)
-        start_date = end_date - timedelta(days=180)
-        data = yf.download(selected_universe, start=start_date.strftime("%Y-%m-%d"), end=end_date.strftime("%Y-%m-%d"), group_by="ticker", threads=True, progress=False)
+    if is_custom_mode:
+        st.caption(f"✨ **โหมดดูหุ้นเอง:** {', '.join([s.replace('.BK','') for s in selected_universe])} (แสดงครบทุกตัว ไม่คัดทิ้ง)")
+    else:
+        st.caption(f"กลุ่ม: **{scan_group}** ({len(selected_universe)} ตัว) • เปลี่ยนได้ที่เมนูซ้าย (`>>`)")
 
-        for i, sym in enumerate(selected_universe):
-            progress.progress((i + 1) / len(selected_universe), text=f"วิเคราะห์ {sym.replace('.BK', '')}")
-            try:
-                if sym in data.columns.levels[0]:
-                    df = data[sym].dropna()
+    btn_label = "📊 ดูข้อมูลหุ้นที่เลือกทันที" if is_custom_mode else "🔍 สแกนหาหุ้น Top Picks ทันที"
+    if st.button(btn_label, type="primary", use_container_width=True):
+        if not selected_universe:
+            st.warning("กรุณาพิมพ์ชื่อหุ้นอย่างน้อย 1 ตัวในช่อง Watchlist ด้านซ้ายครับ")
+        else:
+            progress = st.progress(0, text="กำลังดึงข้อมูลหุ้น...")
+            results = []
+            swing_results = []
+            end_date = datetime.now() + timedelta(days=1)
+            start_date = end_date - timedelta(days=180)
+            data = yf.download(selected_universe, start=start_date.strftime("%Y-%m-%d"), end=end_date.strftime("%Y-%m-%d"), group_by="ticker", threads=True, progress=False)
+
+            for i, sym in enumerate(selected_universe):
+                progress.progress((i + 1) / len(selected_universe), text=f"วิเคราะห์ {sym.replace('.BK', '')}")
+                try:
+                    # รองรับกรณีเลือกหุ้นแค่ 1 ตัวในโหมดกำหนดเอง
+                    if len(selected_universe) == 1:
+                        df = data.copy()
+                        if isinstance(df.columns, pd.MultiIndex):
+                            df.columns = df.columns.get_level_values(0)
+                    else:
+                        if sym not in data.columns.levels[0]:
+                            continue
+                        df = data[sym]
+
+                    df = df.dropna()
                     if len(df) < 55: continue
                     df = calculate_indicators(df)
                     t, p = df.iloc[-1], df.iloc[-2]
@@ -276,8 +306,7 @@ with tab1:
                     chg_pct = ((c - prev_c) / prev_c) * 100
                     atr = float(t['ATR14']) if pd.notna(t['ATR14']) else 0.0
                     val_mb = (c * v) / 1_000_000
-                    rng = h - l
-                    if rng <= 0: continue
+                    rng = h - l if h > l else 0.0001
 
                     avg_v = float(t['AvgVol10D']) if pd.notna(t['AvgVol10D']) else 0
                     avg_v3 = float(t['AvgVol3D']) if pd.notna(t['AvgVol3D']) else 0
@@ -286,12 +315,12 @@ with tab1:
                     r1, r2 = find_resistances(df, c)
 
                     # --- คัดหุ้นเข้าแท็บที่ 3 (อัพไซด์สูง เป้า 3 วัน) ---
-                    if val_mb >= min_val and c > float(t['EMA20']) and rvol >= 1.2 and (50 <= rsi <= 72):
+                    if (is_custom_mode or (val_mb >= min_val and c > float(t['EMA20']) and rvol >= 1.2 and (50 <= rsi <= 72))):
                         if r1 and atr > 0:
                             r1_diff = r1 - c
                             upside_pct = (r1_diff / c) * 100
                             est_days = r1_diff / atr
-                            if upside_pct >= 4.0 and est_days <= 3.5:
+                            if is_custom_mode or (upside_pct >= 4.0 and est_days <= 3.5):
                                 plan_3d = calc_trade_plan(c, l, atr, tp1_setting, tp2_setting, sl_setting)
                                 swing_results.append({
                                     "Symbol": sym.replace(".BK", ""),
@@ -301,24 +330,23 @@ with tab1:
                                     "UpsidePct": upside_pct, "R1Diff": r1_diff,
                                     "ATR": atr, "EstDays": est_days,
                                     "Plan": plan_3d,
-                                    "Reasons": f"RSI {rsi:.0f} • RVOL {rvol:.1f}x • เหนือ EMA20"
+                                    "Reasons": f"RSI {rsi:.0f} • RVOL {rvol:.1f}x • {'เหนือ' if c > float(t['EMA20']) else 'ใต้'} EMA20"
                                 })
 
-                    # --- คัดหุ้นเข้าแท็บที่ 1 (Gap-Up 1 วัน + Pro Filters) ---
-                    if val_mb < min_val or c <= o: continue
-                    if chg_pct < min_chg_pct or chg_pct > max_chg_pct: continue
+                    # --- ข้ามตัวกรองถ้าเป็นโหมดกำหนดเอง ---
+                    if not is_custom_mode:
+                        if val_mb < min_val or h <= l or c <= o: continue
+                        if chg_pct < min_chg_pct or chg_pct > max_chg_pct: continue
 
                     score = 0
                     reasons = [f"{chg_pct:+.2f}%"]
 
-                    # 1. Close-to-High & เนื้อแท่งเทียนแน่น (Candle Body Strength)
                     body_ratio = (c - o) / rng
                     if (c - l) / rng >= 0.85:
                         score += 20; reasons.append("ปิดจ่อ High")
-                    if body_ratio >= 0.60:
+                    if c > o and body_ratio >= 0.60:
                         reasons.append("แท่งแน่น")
 
-                    # 2. Volume Spike + Volume Accumulation (3 วัน)
                     if rvol >= 1.8:
                         score += 20; reasons.append(f"วอลุ่มพุ่ง {rvol:.1f}x")
                     elif rvol >= 1.3:
@@ -326,84 +354,82 @@ with tab1:
                     if v > avg_v3 * 1.15 and avg_v3 > 0:
                         reasons.append("เงินสะสมเข้า")
 
-                    # 3. Breakout 20D
                     high20 = float(t['High20D']) if pd.notna(t['High20D']) else h * 2
                     if c >= high20:
                         score += 20; reasons.append("เบรก 20 วัน")
                     elif c >= high20 * 0.98:
                         score += 10; reasons.append("จ่อเบรก")
 
-                    # 4. Trend Alignment
                     if c > float(t['EMA20']) > float(t['EMA50']):
                         score += 15; reasons.append("เทรนด์ขาขึ้น")
 
-                    # 5. Short Upper Wick
                     if (h - c) / rng <= 0.15:
                         score += 10; reasons.append("ไส้บนสั้น")
 
-                    # 6. RSI & MACD Momentum
                     if 55 <= rsi <= 73:
                         score += 10; reasons.append(f"RSI {rsi:.0f}")
                     if float(t['MACD']) > float(t['Signal']) and float(t['Hist']) > float(p['Hist']):
                         score += 5; reasons.append("MACD เร่ง")
 
-                    if score >= min_score:
+                    if is_custom_mode or score >= min_score:
                         plan = calc_trade_plan(c, l, atr, tp1_setting, tp2_setting, sl_setting)
                         cat_badge = get_stock_category(sym, c, rvol, val_mb, chg_pct, h, l)
                         results.append({
                             "Symbol": sym.replace(".BK", ""),
                             "Category": cat_badge,
                             "Score": score, "Price": c, "ChgPct": chg_pct,
-                            "RVOL": rvol, "ValueMB": val_mb,
+                            "RVOL": rvol, "ValueMB": val_mb, "ATR": atr,
                             "Reasons": " • ".join(reasons), "Plan": plan,
                             "R1": r1, "R2": r2
                         })
-            except Exception:
-                continue
+                except Exception:
+                    continue
 
-        progress.empty()
-        st.session_state["swing_results"] = sorted(
-            swing_results,
-            key=lambda x: (x["UpsidePct"], -x["EstDays"]),
-            reverse=True
-        )[:10]
+            progress.empty()
+            st.session_state["swing_results"] = sorted(
+                swing_results,
+                key=lambda x: (x["UpsidePct"], -x["EstDays"]),
+                reverse=True
+            )[:10]
 
-        results = sorted(results, key=lambda x: (x["Score"], x["RVOL"]), reverse=True)[:max_picks]
-        if not results:
-            st.warning(f"🛑 ไม่มีหุ้นผ่านเกณฑ์ {min_score} คะแนน (ช่วง +{min_chg_pct:.1f}% ถึง +{max_chg_pct:.1f}%)")
-        else:
-            for r in results:
-                pl = r["Plan"]
-                with st.container(border=True):
-                    st.markdown(f"### {r['Symbol']} · {r['Category']}")
-                    st.markdown(
-                        f"**คะแนน:** `{r['Score']}/100` &nbsp;|&nbsp; "
-                        f"**ราคาล่าสุด:** `{r['Price']:.2f} ฿ ({r['ChgPct']:+.2f}%)` &nbsp;|&nbsp; "
-                        f"**RVOL:** `{r['RVOL']:.1f}x`"
-                    )
-                    st.caption(r['Reasons'])
-                    st.markdown(
-                        f"**📋 แผนขาย (Tick Size SET):**  \n"
-                        f"🟢 **TP1:** `{pl['tp1']:.2f} ฿ ({pl['gain1_pct']:+.2f}%)` &nbsp;|&nbsp; "
-                        f"🚀 **TP2:** `{pl['tp2']:.2f} ฿ ({pl['gain2_pct']:+.2f}%)`  \n"
-                        f"🔴 **SL:** `{pl['sl']:.2f} ฿ ({pl['loss_pct']:+.2f}%)` &nbsp;|&nbsp; "
-                        f"⚖️ **R:R:** `1 : {pl['rr']:.2f}`"
-                    )
+            results = sorted(results, key=lambda x: (x["Score"], x["RVOL"]), reverse=True)[:max_picks]
+            if not results:
+                st.warning(f"🛑 ไม่มีหุ้นผ่านเกณฑ์ {min_score} คะแนน (ช่วง +{min_chg_pct:.1f}% ถึง +{max_chg_pct:.1f}%)")
+            else:
+                for r in results:
+                    pl = r["Plan"]
+                    with st.container(border=True):
+                        st.markdown(f"### {r['Symbol']} · {r['Category']}")
+                        st.markdown(
+                            f"**คะแนน:** `{r['Score']}/100` &nbsp;|&nbsp; "
+                            f"**ราคาล่าสุด:** `{r['Price']:.2f} ฿ ({r['ChgPct']:+.2f}%)` &nbsp;|&nbsp; "
+                            f"**RVOL:** `{r['RVOL']:.1f}x`"
+                        )
+                        st.caption(r['Reasons'])
+                        st.markdown(
+                            f"**📋 แผนขาย (Tick Size SET):**  \n"
+                            f"🟢 **TP1:** `{pl['tp1']:.2f} ฿ ({pl['gain1_pct']:+.2f}%)` &nbsp;|&nbsp; "
+                            f"🚀 **TP2:** `{pl['tp2']:.2f} ฿ ({pl['gain2_pct']:+.2f}%)`  \n"
+                            f"🔴 **SL:** `{pl['sl']:.2f} ฿ ({pl['loss_pct']:+.2f}%)` &nbsp;|&nbsp; "
+                            f"⚖️ **R:R:** `1 : {pl['rr']:.2f}`"
+                        )
 
-                    if r["R1"]:
-                        r1_diff = r["R1"] - r["Price"]
-                        r1_pct = (r1_diff / r["Price"]) * 100
-                        r_text = f"🧱 **แนวต้านบนกราฟ:**  \n**R1 = {r['R1']:.2f} ฿** (ห่าง **+{r1_diff:.2f} ฿** / **+{r1_pct:.2f}%**)"
-                        if r["R2"]:
-                            r2_diff = r["R2"] - r["Price"]
-                            r2_pct = (r2_diff / r["Price"]) * 100
-                            r_text += f"  \n**R2 = {r['R2']:.2f} ฿** (ห่าง **+{r2_diff:.2f} ฿** / **+{r2_pct:.2f}%**)"
-                        st.info(r_text)
-                        if pl['tp1'] > r["R1"]:
-                            front_r1 = round(r["R1"] - get_tick_size(r["R1"]), 2)
-                            st.caption(f"💡 *TP1 ({pl['tp1']:.2f}) สูงกว่า R1 ({r['R1']:.2f}) แนะนำขายดักที่ **{front_r1:.2f} ฿** หรือ **{r['R1']:.2f} ฿***")
-                    else:
-                        st.success("🚀 **Blue Sky:** เบรกสูงสุดในรอบ 6 เดือน ไม่มีแนวต้านเดิมขวางทาง!")
+                        if r["R1"]:
+                            r1_diff = r["R1"] - r["Price"]
+                            r1_pct = (r1_diff / r["Price"]) * 100
+                            r1_days_str = f", คาด **~{r1_diff / r['ATR']:.1f} วัน**" if r["ATR"] > 0 else ""
+                            r_text = f"🧱 **แนวต้านบนกราฟ:**  \n**R1 = {r['R1']:.2f} ฿** (ห่าง **+{r1_diff:.2f} ฿** / **+{r1_pct:.2f}%**{r1_days_str})"
+                            if r["R2"]:
+                                r2_diff = r["R2"] - r["Price"]
+                                r2_pct = (r2_diff / r["Price"]) * 100
+                                r2_days_str = f", คาด **~{r2_diff / r['ATR']:.1f} วัน**" if r["ATR"] > 0 else ""
+                                r_text += f"  \n**R2 = {r['R2']:.2f} ฿** (ห่าง **+{r2_diff:.2f} ฿** / **+{r2_pct:.2f}%**{r2_days_str})"
+                            st.info(r_text)
+                            if pl['tp1'] > r["R1"]:
+                                front_r1 = round(r["R1"] - get_tick_size(r["R1"]), 2)
+                                st.caption(f"💡 *TP1 ({pl['tp1']:.2f}) สูงกว่า R1 ({r['R1']:.2f}) แนะนำขายดักที่ **{front_r1:.2f} ฿** หรือ **{r['R1']:.2f} ฿***")
+                        else:
+                            st.success("🚀 **Blue Sky:** เบรกสูงสุดในรอบ 6 เดือน ไม่มีแนวต้านเดิมขวางทาง!")
 
 # ==================== แท็บที่ 2: ยืนยันจากรูป Streaming ====================
 with tab2:
@@ -479,9 +505,9 @@ with tab2:
                             else:
                                 details.append(("❌ วอลุ่มบางกว่าปกติ", f"{rvol:.1f}x ของค่าเฉลี่ย 10 วัน (+0)"))
 
-                            if min_chg_pct <= chg_pct <= max_chg_pct:
+                            if 0.5 <= chg_pct <= 6.5:
                                 score += 10; details.append(("✅ %Change อยู่ในโซนปลอดภัย", f"{chg_pct:+.2f}% (ไม่บวกแรงเกินไป) (+10)"))
-                            elif chg_pct > max_chg_pct:
+                            elif chg_pct > 6.5:
                                 score += 3; details.append(("⚠️ บวกแรงไปแล้วในวันเดียว", f"{chg_pct:+.2f}% (เสี่ยงเปิดแล้วโดนขาย) (+3)"))
                             else:
                                 details.append(("🟡 ยังไม่ค่อยมีแรงส่ง", f"{chg_pct:+.2f}% (+0)"))
@@ -522,11 +548,13 @@ with tab2:
                                 if r1:
                                     r1_diff = r1 - price
                                     r1_pct = (r1_diff / price) * 100
-                                    r_text = f"🧱 **แนวต้านบนกราฟ:**  \n**R1 = {r1:.2f} ฿** (ห่าง **+{r1_diff:.2f} ฿** / **+{r1_pct:.2f}%**)"
+                                    r1_days_str = f", คาด **~{r1_diff / atr:.1f} วัน**" if atr > 0 else ""
+                                    r_text = f"🧱 **แนวต้านบนกราฟ:**  \n**R1 = {r1:.2f} ฿** (ห่าง **+{r1_diff:.2f} ฿** / **+{r1_pct:.2f}%**{r1_days_str})"
                                     if r2:
                                         r2_diff = r2 - price
                                         r2_pct = (r2_diff / price) * 100
-                                        r_text += f"  \n**R2 = {r2:.2f} ฿** (ห่าง **+{r2_diff:.2f} ฿** / **+{r2_pct:.2f}%**)"
+                                        r2_days_str = f", คาด **~{r2_diff / atr:.1f} วัน**" if atr > 0 else ""
+                                        r_text += f"  \n**R2 = {r2:.2f} ฿** (ห่าง **+{r2_diff:.2f} ฿** / **+{r2_pct:.2f}%**{r2_days_str})"
                                     st.info(r_text)
                                     if plan['tp1'] > r1:
                                         front_r1 = round(r1 - get_tick_size(r1), 2)
