@@ -211,7 +211,7 @@ with st.sidebar:
             "SET100 + mai (ทั้งหมด ~140 ตัว)",
             "กำหนดเอง (Watchlist ส่วนตัว)"
         ],
-        index=0
+        index=3
     )
     is_custom_mode = scan_group.startswith("กำหนดเอง")
 
@@ -222,7 +222,11 @@ with st.sidebar:
     elif scan_group.startswith("SET100 + mai"):
         selected_universe = [f"{s}.BK" for s in sorted(SET50_LIST | SET100_ONLY | MAI_LIST)]
     elif is_custom_mode:
-        custom_raw = st.text_input("พิมพ์ชื่อหุ้นคั่นด้วยลูกน้ำ (,)", value="PTT, KBANK, MBK, PSL")
+        custom_raw = st.text_input(
+    "พิมพ์ชื่อหุ้นคั่นด้วยลูกน้ำ (,)",
+    value="",
+    placeholder="เช่น PTT, KBANK, MBK, PSL"
+)
         selected_universe = [f"{s.strip().upper()}.BK" for s in custom_raw.split(",") if s.strip()]
         st.success("✨ **โหมดดูหุ้นเอง:** ยกเลิกตัวกรองทั้งหมดให้อัตโนมัติ แสดงข้อมูลครบทุกตัวที่พิมพ์")
     else:
