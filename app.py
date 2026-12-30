@@ -59,6 +59,11 @@ div[data-testid="stRadio"] div[role="radiogroup"] label p {
     color: inherit !important;
     font-weight: 600 !important;
 }
+/* ซ่อนจุดวงกลมของปุ่ม Radio ในทุกเวอร์ชัน */
+div[data-testid="stRadio"] input[type="radio"],
+div[data-testid="stRadio"] label > div:first-of-type {
+    display: none !important;
+}
 </style>
 """, unsafe_allow_html=True)
 
