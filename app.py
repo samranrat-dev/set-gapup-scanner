@@ -254,9 +254,9 @@ else:
 
 tab1, tab2 = st.tabs(["🔍 1. สแกนหุ้น", "📸 2. ยืนยันด้วยภาพ Streaming"])
 
-# ==================== แท็บที่ 1: สแกนหุ้น ====================
+# ==================== แท็บที่ 1: สแกนหุ้น (รูปแบบกระชับบนมือถือ) ====================
 with tab1:
-    st.caption(f"กำลังตั้งค่าสแกนกลุ่ม: **{scan_group}** ({len(selected_universe)} ตัว) • เปลี่ยนกลุ่มได้ที่เมนูตั้งค่าด้านซ้าย (`>>`)")
+    st.caption(f"กลุ่ม: **{scan_group}** ({len(selected_universe)} ตัว) • เปลี่ยนได้ที่เมนูซ้าย (`>>`)")
     if st.button("🔍 สแกนหาหุ้น Top Picks ทันที", type="primary", use_container_width=True):
         progress = st.progress(0, text="กำลังดึงข้อมูลหุ้น...")
         results = []
@@ -330,30 +330,32 @@ with tab1:
             for r in results:
                 pl = r["Plan"]
                 with st.container(border=True):
-                    c1, c2, c3, c4 = st.columns([2.2, 1, 1, 1])
-                    c1.subheader(f"{r['Symbol']}  ·  {r['Category']}")
-                    c1.caption(r['Reasons'])
-                    c2.metric("คะแนน", f"{r['Score']}/100")
-                    c3.metric("ราคาล่าสุด", f"{r['Price']:.2f} ฿", f"{r['ChgPct']:+.2f}%")
-                    c4.metric("RVOL", f"{r['RVOL']:.1f}x")
-                    st.markdown("**📋 แผนตั้งขายวันถัดไป (Tick Size SET)**")
-                    p1, p2, p3, p4 = st.columns(4)
-                    p1.metric("🟢 TP1", f"{pl['tp1']:.2f} ฿", f"{pl['gain1_pct']:+.2f}%")
-                    p2.metric("🚀 TP2", f"{pl['tp2']:.2f} ฿", f"{pl['gain2_pct']:+.2f}%")
-                    p3.metric("🔴 SL", f"{pl['sl']:.2f} ฿", f"{pl['loss_pct']:+.2f}%", delta_color="inverse")
-                    p4.metric("⚖️ R:R", f"1 : {pl['rr']:.2f}")
+                    st.markdown(f"### {r['Symbol']} · {r['Category']}")
+                    st.markdown(
+                        f"**คะแนน:** `{r['Score']}/100` &nbsp;|&nbsp; "
+                        f"**ราคาล่าสุด:** `{r['Price']:.2f} ฿ ({r['ChgPct']:+.2f}%)` &nbsp;|&nbsp; "
+                        f"**RVOL:** `{r['RVOL']:.1f}x`"
+                    )
+                    st.caption(r['Reasons'])
+                    st.markdown(
+                        f"**📋 แผนขาย (Tick Size SET):**  \n"
+                        f"🟢 **TP1:** `{pl['tp1']:.2f} ฿ ({pl['gain1_pct']:+.2f}%)` &nbsp;|&nbsp; "
+                        f"🚀 **TP2:** `{pl['tp2']:.2f} ฿ ({pl['gain2_pct']:+.2f}%)`  \n"
+                        f"🔴 **SL:** `{pl['sl']:.2f} ฿ ({pl['loss_pct']:+.2f}%)` &nbsp;|&nbsp; "
+                        f"⚖️ **R:R:** `1 : {pl['rr']:.2f}`"
+                    )
 
                     if r["R1"]:
-                        r_text = f"🧱 **แนวต้านสำคัญบนกราฟ:** R1 = **{r['R1']:.2f} ฿**"
+                        r_text = f"🧱 **แนวต้านบนกราฟ:** R1 = **{r['R1']:.2f} ฿**"
                         if r["R2"]:
                             r_text += f" | R2 = **{r['R2']:.2f} ฿**"
                         st.info(r_text)
                         if pl['tp1'] > r["R1"]:
-                            st.caption(f"💡 *คำแนะนำ: เป้า TP1 ({pl['tp1']:.2f}) สูงกว่าแนวต้าน R1 ({r['R1']:.2f}) แนะนำให้พิจารณาขยับลงมาขายดักหน้าแนวต้านที่ **{round_to_set_tick(r['R1'] - 0.01):.2f} ฿** หรือ **{r['R1']:.2f} ฿** จะปลอดภัยกว่าครับ*")
+                            st.caption(f"💡 *TP1 ({pl['tp1']:.2f}) สูงกว่า R1 ({r['R1']:.2f}) แนะนำขายดักที่ **{round_to_set_tick(r['R1'] - 0.01):.2f} ฿** หรือ **{r['R1']:.2f} ฿***")
                     else:
-                        st.success("🚀 **Blue Sky:** ราคาเบรกสูงสุดในรอบ 6 เดือนแล้ว ไม่มีแนวต้านเดิมขวางทาง ใช้เป้า TP1 / TP2 หรือ Trailing Stop ได้เลย!")
+                        st.success("🚀 **Blue Sky:** เบรกสูงสุดในรอบ 6 เดือน ไม่มีแนวต้านเดิมขวางทาง!")
 
-# ==================== แท็บที่ 2: ยืนยันจากรูป Streaming ====================
+# ==================== แท็บที่ 2: ยืนยันจากรูป Streaming (รูปแบบกระชับบนมือถือ) ====================
 with tab2:
     st.subheader("📸 อัปโหลดภาพหน้าจอ Quote จากแอป Streaming")
     st.caption("รองรับหุ้นทุกตัวในตลาด (SET / mai) พร้อมติดป้ายประเภทหุ้น และเทียบแนวต้านอัตโนมัติ")
@@ -466,28 +468,30 @@ with tab2:
                             st.info(f"**คำแนะนำ:** {verdict}")
 
                             with st.container(border=True):
-                                st.markdown(f"### 🎯 แผนราคาขายวันถัดไป **{sym}** (ราคาเข้า {price:.2f} ฿)")
-                                p1, p2, p3, p4 = st.columns(4)
-                                p1.metric("🟢 TP1 (เปิดโดด)", f"{plan['tp1']:.2f} ฿", f"{plan['gain1_pct']:+.2f}%")
-                                p2.metric("🚀 TP2 (ไปต่อ)", f"{plan['tp2']:.2f} ฿", f"{plan['gain2_pct']:+.2f}%")
-                                p3.metric("🔴 SL (คัดผิดทาง)", f"{plan['sl']:.2f} ฿", f"{plan['loss_pct']:+.2f}%", delta_color="inverse")
-                                p4.metric("⚖️ R:R", f"1 : {plan['rr']:.2f}")
+                                st.markdown(
+                                    f"### 🎯 แผนขาย **{sym}** (เข้า `{price:.2f} ฿` / `{chg_pct:+.2f}%`)  \n"
+                                    f"🟢 **TP1:** `{plan['tp1']:.2f} ฿ ({plan['gain1_pct']:+.2f}%)` &nbsp;|&nbsp; "
+                                    f"🚀 **TP2:** `{plan['tp2']:.2f} ฿ ({plan['gain2_pct']:+.2f}%)`  \n"
+                                    f"🔴 **SL:** `{plan['sl']:.2f} ฿ ({plan['loss_pct']:+.2f}%)` &nbsp;|&nbsp; "
+                                    f"⚖️ **R:R:** `1 : {plan['rr']:.2f}`"
+                                )
 
                                 if r1:
-                                    r_text = f"🧱 **แนวต้านสำคัญบนกราฟ:** R1 = **{r1:.2f} ฿**"
+                                    r_text = f"🧱 **แนวต้านบนกราฟ:** R1 = **{r1:.2f} ฿**"
                                     if r2:
                                         r_text += f" | R2 = **{r2:.2f} ฿**"
                                     st.info(r_text)
                                     if plan['tp1'] > r1:
-                                        st.caption(f"💡 *คำแนะนำ: เป้า TP1 ({plan['tp1']:.2f}) สูงกว่าแนวต้าน R1 ({r1:.2f}) แนะนำให้พิจารณาขยับลงมาขายดักหน้าแนวต้านที่ **{round_to_set_tick(r1 - 0.01):.2f} ฿** หรือ **{r1:.2f} ฿** จะปลอดภัยกว่าครับ*")
+                                        st.caption(f"💡 *TP1 ({plan['tp1']:.2f}) สูงกว่า R1 ({r1:.2f}) แนะนำขายดักที่ **{round_to_set_tick(r1 - 0.01):.2f} ฿** หรือ **{r1:.2f} ฿***")
                                 else:
-                                    st.success("🚀 **Blue Sky:** ราคาเบรกสูงสุดในรอบ 6 เดือนแล้ว ไม่มีแนวต้านเดิมขวางทาง ใช้เป้า TP1 / TP2 หรือ Trailing Stop ได้เลย!")
+                                    st.success("🚀 **Blue Sky:** เบรกสูงสุดในรอบ 6 เดือน ไม่มีแนวต้านเดิมขวางทาง!")
 
-                            m1, m2, m3, m4 = st.columns(4)
-                            m1.metric("ราคาปัจจุบัน", f"{price:.2f} ฿", f"{chg_pct:+.2f}%")
-                            m2.metric("มูลค่า (MB)", f"{val_mb:.1f} ลบ.")
-                            m3.metric("Bid รวม 5 ช่อง", f"{total_bid:,.0f}")
-                            m4.metric("Offer รวม 5 ช่อง", f"{total_offer:,.0f}")
+                            st.markdown(
+                                f"**ราคา:** `{price:.2f} ฿ ({chg_pct:+.2f}%)` &nbsp;|&nbsp; "
+                                f"**มูลค่า:** `{val_mb:.1f} ลบ.`  \n"
+                                f"**Bid 5 ช่อง:** `{total_bid:,.0f}` &nbsp;|&nbsp; "
+                                f"**Offer 5 ช่อง:** `{total_offer:,.0f}`"
+                            )
 
                             st.write("**รายละเอียดการตรวจสอบทีละข้อ:**")
                             for title, desc in details:
