@@ -114,10 +114,8 @@ def calculate_indicators(df):
     df['ATR14'] = tr.rolling(window=14).mean()
     return df
 
-# --- ฟังก์ชันให้ AI อ่านรูปภาพ Streaming ---
-def extract_streaming_data(image: Image.Image, api_key: str):
-    genai.configure(api_key=api_key)
-    model = genai.GenerativeModel("gemini-3.5-flash-lite")
+# --- ฟังก์ชันให้ AI อ่านรูปภาพ Streaming (รองรับหลาย API Key อัตโนมัติ) ---
+def extract_streaming_data(image: Image.Image, api_keys: list):
     prompt = """
     Extract stock data from this Thai Streaming app screenshot.
     Return ONLY a valid JSON object (no markdown, no explanation) with these exact keys:
@@ -133,18 +131,33 @@ def extract_streaming_data(image: Image.Image, api_key: str):
       "offer_volumes": [list of 5 floats for Offer Volume column]
     }
     """
-    response = model.generate_content([prompt, image])
-    text = response.text.strip()
-    match = re.search(r"\{.*\}", text, re.DOTALL)
-    if match:
-        return json.loads(match.group(0))
-    return None
+    last_error = None
+    for idx, key in enumerate(api_keys, start=1):
+        try:
+            genai.configure(api_key=key.strip())
+            model = genai.GenerativeModel("gemini-3.5-flash-lite")
+            response = model.generate_content([prompt, image])
+            text = response.text.strip()
+            match = re.search(r"\{.*\}", text, re.DOTALL)
+            if match:
+                return json.loads(match.group(0)), idx
+        except Exception as e:
+            last_error = e
+            # ถ้าคีย์นี้หมดโควตาหรือ Error จะวนไปลองคีย์ถัดไปอัตโนมัติ
+            continue
+    raise Exception(f"ลองครบทั้ง {len(api_keys)} API Key แล้วยังไม่สำเร็จ: {last_error}")
 
 # --- เมนูด้านข้าง ---
 with st.sidebar:
     st.header("⚙️ ตั้งค่า")
-    gemini_api_key = st.text_input("Gemini API Key (สำหรับอ่านรูปฟรี)", type="password", value=st.secrets.get("GEMINI_API_KEY", ""))
-    st.caption("รับคีย์ฟรีได้ที่ [aistudio.google.com](https://aistudio.google.com)")
+    default_keys = st.secrets.get("GEMINI_API_KEYS", st.secrets.get("GEMINI_API_KEY", ""))
+    gemini_api_keys_raw = st.text_input(
+        "Gemini API Keys (ใส่ได้หลายอัน คั่นด้วยลูกน้ำ ,)",
+        type="password",
+        value=default_keys
+    )
+    api_keys_list = [k.strip() for k in gemini_api_keys_raw.split(",") if k.strip()]
+    st.caption(f"โหลดไว้ทั้งหมด **{len(api_keys_list)}** คีย์ (ระบบจะสลับให้อัตโนมัติถ้าอันแรกเต็ม)")
     st.divider()
     st.subheader("🎯 เป้ากำไร / จุดตัดขาดทุน")
     tp1_setting = st.slider("เป้าเปิดโดดปลอดภัย TP1 (%)", 1.0, 5.0, 2.5, step=0.5)
@@ -255,12 +268,13 @@ with tab2:
         st.image(img, caption="ภาพที่คุณอัปโหลด", width=280)
 
         if st.button("🤖 ให้ AI วิเคราะห์และคำนวณจุดขาย", type="primary", use_container_width=True):
-            if not gemini_api_key:
-                st.error("⚠️ กรุณาใส่ Gemini API Key ในเมนูตั้งค่าด้านซ้ายก่อนนะครับ (สมัครฟรีที่ aistudio.google.com)")
+            if not api_keys_list:
+                st.error("⚠️ กรุณาใส่ Gemini API Key อย่างน้อย 1 อันในเมนูตั้งค่าด้านซ้ายก่อนนะครับ")
             else:
                 with st.spinner("กำลังอ่านตัวเลขจากภาพและคำนวณแผนการขาย..."):
                     try:
-                        parsed = extract_streaming_data(img, gemini_api_key)
+                        parsed, used_idx = extract_streaming_data(img, api_keys_list)
+                        st.caption(f"✅ วิเคราะห์สำเร็จด้วย API Key ลำดับที่ {used_idx}")
                         if not parsed or "symbol" not in parsed:
                             st.error("ไม่สามารถอ่านข้อมูลจากภาพได้ กรุณาใช้ภาพหน้าจอแท็บ Quote แบบเต็มหน้า")
                         else:
