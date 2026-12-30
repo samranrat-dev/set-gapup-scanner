@@ -346,12 +346,18 @@ with tab1:
                     )
 
                     if r["R1"]:
-                        r_text = f"🧱 **แนวต้านบนกราฟ:** R1 = **{r['R1']:.2f} ฿**"
+                        r1_diff = r["R1"] - r["Price"]
+                        r1_pct = (r1_diff / r["Price"]) * 100
+                        r_text = f"🧱 **แนวต้านบนกราฟ:**  \n**R1 = {r['R1']:.2f} ฿** (ห่าง **+{r1_diff:.2f} ฿** / **+{r1_pct:.2f}%**)"
                         if r["R2"]:
-                            r_text += f" | R2 = **{r['R2']:.2f} ฿**"
+                            r2_diff = r["R2"] - r["Price"]
+                            r2_pct = (r2_diff / r["Price"]) * 100
+                            r_text += f"  \n**R2 = {r['R2']:.2f} ฿** (ห่าง **+{r2_diff:.2f} ฿** / **+{r2_pct:.2f}%**)"
                         st.info(r_text)
                         if pl['tp1'] > r["R1"]:
-                            st.caption(f"💡 *TP1 ({pl['tp1']:.2f}) สูงกว่า R1 ({r['R1']:.2f}) แนะนำขายดักที่ **{round_to_set_tick(r['R1'] - 0.01):.2f} ฿** หรือ **{r['R1']:.2f} ฿***")
+                            tick = 0.01 if r["R1"] < 2 else (0.02 if r["R1"] < 5 else (0.05 if r["R1"] < 10 else (0.10 if r["R1"] < 25 else (0.25 if r["R1"] < 100 else (0.50 if r["R1"] < 200 else (1.00 if r["R1"] < 400 else 2.00))))))
+                            front_r1 = round(r["R1"] - tick, 2)
+                            st.caption(f"💡 *TP1 ({pl['tp1']:.2f}) สูงกว่า R1 ({r['R1']:.2f}) แนะนำขายดักที่ **{front_r1:.2f} ฿** หรือ **{r['R1']:.2f} ฿***")
                     else:
                         st.success("🚀 **Blue Sky:** เบรกสูงสุดในรอบ 6 เดือน ไม่มีแนวต้านเดิมขวางทาง!")
 
@@ -477,12 +483,18 @@ with tab2:
                                 )
 
                                 if r1:
-                                    r_text = f"🧱 **แนวต้านบนกราฟ:** R1 = **{r1:.2f} ฿**"
+                                    r1_diff = r1 - price
+                                    r1_pct = (r1_diff / price) * 100
+                                    r_text = f"🧱 **แนวต้านบนกราฟ:**  \n**R1 = {r1:.2f} ฿** (ห่าง **+{r1_diff:.2f} ฿** / **+{r1_pct:.2f}%**)"
                                     if r2:
-                                        r_text += f" | R2 = **{r2:.2f} ฿**"
+                                        r2_diff = r2 - price
+                                        r2_pct = (r2_diff / price) * 100
+                                        r_text += f"  \n**R2 = {r2:.2f} ฿** (ห่าง **+{r2_diff:.2f} ฿** / **+{r2_pct:.2f}%**)"
                                     st.info(r_text)
                                     if plan['tp1'] > r1:
-                                        st.caption(f"💡 *TP1 ({plan['tp1']:.2f}) สูงกว่า R1 ({r1:.2f}) แนะนำขายดักที่ **{round_to_set_tick(r1 - 0.01):.2f} ฿** หรือ **{r1:.2f} ฿***")
+                                        tick = 0.01 if r1 < 2 else (0.02 if r1 < 5 else (0.05 if r1 < 10 else (0.10 if r1 < 25 else (0.25 if r1 < 100 else (0.50 if r1 < 200 else (1.00 if r1 < 400 else 2.00))))))
+                                        front_r1 = round(r1 - tick, 2)
+                                        st.caption(f"💡 *TP1 ({plan['tp1']:.2f}) สูงกว่า R1 ({r1:.2f}) แนะนำขายดักที่ **{front_r1:.2f} ฿** หรือ **{r1:.2f} ฿***")
                                 else:
                                     st.success("🚀 **Blue Sky:** เบรกสูงสุดในรอบ 6 เดือน ไม่มีแนวต้านเดิมขวางทาง!")
 
