@@ -298,13 +298,23 @@ with st.sidebar:
         max_picks = st.selectbox("จำนวน Top Picks", [1, 2, 3, 5], index=2)
         st.divider()
         st.subheader("🔥 เกณฑ์คัด VCP (แท็บ 4)")
-        vcp_min_rr = st.slider("R:R ขั้นต่ำ (VCP)", 0.8, 3.0, 1.2, step=0.1)
-        vcp_max_days = st.slider("ระยะเวลาถึงเป้าสูงสุด (วัน)", 2, 10, 7, step=1)
+        vcp_min_rr = st.slider(
+            "R:R ขั้นต่ำ (VCP)", 0.8, 3.0, 1.2, step=0.1,
+            help="ความคุ้มค่ากำไรต่อความเสี่ยง • ตลาดดี/เน้นชัวร์: 1.5 ขึ้นไป • ตลาดซึม/อยากเห็นหุ้นเพิ่ม: 1.0 - 1.2"
+        )
+        vcp_max_days = st.slider(
+            "ระยะเวลาถึงเป้าสูงสุด (วัน)", 2, 10, 7, step=1,
+            help="จำนวนวันสูงสุดที่จะรอให้ราคาวิ่งถึงเป้า • เน้นจบไว: 3 - 5 วัน • รอได้/ตลาดซึม: 7 - 10 วัน"
+        )
+        st.caption(
+            "💡 **แนวทางปรับค่าตามตลาด:**  \n"
+            "• **ตลาดดี/เขียว:** R:R `≥ 1.5`, ถึงเป้า `≤ 5 วัน`  \n"
+            "• **ตลาดซึม/เหลือง:** R:R `1.0–1.2`, ถึงเป้า `≤ 7 วัน`"
+        )
     else:
-        else:
         min_chg_pct, max_chg_pct = -100.0, 100.0
         min_score, min_val, max_picks = 0, 0.0, len(selected_universe)
-        vcp_min_rr, vcp_max_days = 0.0, 99    
+        vcp_min_rr, vcp_max_days = 0.0, 99
 
 # --- ส่วนหัว + แถบเตือนสภาวะตลาดรวม SET Index ---
 st.markdown("<h4 style='margin-top:0; margin-bottom:0.4rem; white-space:nowrap;'>🚀 SET Gap-Up Scanner Pro</h4>", unsafe_allow_html=True)
