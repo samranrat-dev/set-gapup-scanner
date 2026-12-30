@@ -287,11 +287,9 @@ with tab1:
             for i, sym in enumerate(selected_universe):
                 progress.progress((i + 1) / len(selected_universe), text=f"วิเคราะห์ {sym.replace('.BK', '')}")
                 try:
-                    # รองรับกรณีเลือกหุ้นแค่ 1 ตัวในโหมดกำหนดเอง
+                    # ดึงข้อมูลรายตัวตรงๆ ถ้าเลือกหุ้นแค่ 1 ตัว (ป้องกัน MultiIndex Error)
                     if len(selected_universe) == 1:
-                        df = data.copy()
-                        if isinstance(df.columns, pd.MultiIndex):
-                            df.columns = df.columns.get_level_values(0)
+                        df = yf.Ticker(sym).history(period="6mo")
                     else:
                         if sym not in data.columns.levels[0]:
                             continue
