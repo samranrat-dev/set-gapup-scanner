@@ -15,22 +15,52 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-SET_UNIVERSE = [
-    "ADVANC.BK", "AOT.BK", "AWC.BK", "BANPU.BK", "BBL.BK", "BCP.BK", "BDMS.BK",
-    "BEM.BK", "BGRIM.BK", "BH.BK", "BJC.BK", "BTS.BK", "CBG.BK", "CENTEL.BK",
-    "COM7.BK", "CPALL.BK", "CPF.BK", "CPN.BK", "CRC.BK", "DELTA.BK", "EA.BK",
-    "EGCO.BK", "GLOBAL.BK", "GPSC.BK", "GULF.BK", "HMPRO.BK", "INTUCH.BK",
-    "IVL.BK", "KBANK.BK", "KCE.BK", "KTB.BK", "KTC.BK", "LH.BK", "MINT.BK",
-    "MTC.BK", "OR.BK", "OSP.BK", "PTT.BK", "PTTEP.BK", "PTTGC.BK", "RATCH.BK",
-    "SAWAD.BK", "SCB.BK", "SCC.BK", "SCGP.BK", "TISCO.BK", "TLI.BK", "TOP.BK",
-    "TRUE.BK", "TTB.BK", "TU.BK", "WHA.BK", "AMATA.BK", "AP.BK", "BAM.BK",
-    "CHG.BK", "CK.BK", "CKP.BK", "DOHOME.BK", "ERW.BK", "HANA.BK", "ICHI.BK",
-    "JMT.BK", "MEGA.BK", "PLANB.BK", "PRM.BK", "PSL.BK", "PTG.BK", "RCL.BK",
-    "SABINA.BK", "SIRI.BK", "SJWD.BK", "SPALI.BK", "SPRC.BK", "STA.BK", "STGT.BK",
-    "TASCO.BK", "TIDLOR.BK", "TKN.BK", "VGI.BK"
-]
+# --- รายชื่อหุ้นแบ่งตามหมวดหมู่ ---
+SET50_LIST = {
+    "ADVANC", "AOT", "AWC", "BBL", "BDMS", "BEM", "BGRIM", "BH", "BJC", "BTS",
+    "CBG", "CENTEL", "COM7", "CPALL", "CPF", "CPN", "CRC", "DELTA", "EA", "EGCO",
+    "GLOBAL", "GPSC", "GULF", "HMPRO", "INTUCH", "IVL", "KBANK", "KCE", "KTB", "KTC",
+    "LH", "MINT", "MTC", "OR", "OSP", "PTT", "PTTEP", "PTTGC", "RATCH", "SAWAD",
+    "SCB", "SCC", "SCGP", "TISCO", "TLI", "TOP", "TRUE", "TTB", "TU", "WHA"
+}
 
-# --- ดึงข้อมูลดัชนี SET Index (เช็กสภาวะตลาดรวม) ---
+SET100_ONLY = {
+    "AMATA", "AP", "BAM", "BANPU", "BCP", "CHG", "CK", "CKP", "DOHOME", "ERW",
+    "HANA", "ICHI", "JMT", "MEGA", "PLANB", "PRM", "PSL", "PTG", "RCL", "SABINA",
+    "SIRI", "SJWD", "SPALI", "SPRC", "STA", "STGT", "TASCO", "TIDLOR", "TKN", "VGI",
+    "AEONTS", "AURA", "BCH", "BTG", "COCOCO", "FORTH", "GUNKUL", "IRPC", "JAS", "JMART",
+    "KKP", "MBK", "MOSHI", "PR9", "RBF", "SAPPE", "SISB", "STEC", "THANI", "WHAUP"
+}
+
+MAI_LIST = {
+    "AU", "BBIK", "BE8", "BROCK", "CHO", "DITTO", "DOD", "FLOYD", "FSMART", "IP",
+    "JKN", "KOOL", "LALIN", "LIT", "MASTER", "MGT", "MVP", "NETBAY", "NDR", "NEWS",
+    "PIMO", "PORT", "PPM", "SAAM", "SAFE", "SICT", "SIMAT", "SMART", "SPVI", "TAKUNI",
+    "TACC", "TMC", "TNP", "TPS", "U", "UKEM", "UREKA", "VCOM", "WINMED", "XO"
+}
+
+def get_stock_category(symbol: str, price: float, rvol: float, value_mb: float, chg_pct: float, high: float, low: float):
+    sym = symbol.replace(".BK", "").upper()
+    if sym in SET50_LIST:
+        cat = "🔵 SET50"
+    elif sym in SET100_ONLY:
+        cat = "🟢 SET100"
+    elif sym in MAI_LIST:
+        cat = "🟣 mai"
+    else:
+        cat = "⚪ SET (ทั่วไป)"
+
+    swing_pct = ((high - low) / low) * 100 if low > 0 else 0
+    is_speculative = (
+        (price < 2.0 and rvol >= 3.0) or
+        (value_mb < 80 and abs(chg_pct) >= 6.0) or
+        (swing_pct >= 9.0 and rvol >= 3.5)
+    )
+    if is_speculative:
+        return f"{cat} | ⚠️ เสี่ยงหุ้นซิ่ง/ปั่น"
+    return cat
+
+# --- ดึงข้อมูลดัชนี SET Index ---
 @st.cache_data(ttl=600)
 def get_set_index_status():
     try:
@@ -85,6 +115,21 @@ def calc_trade_plan(entry_price: float, today_low: float, atr: float = 0.0, tp1_
     reward1 = tp1 - entry_price
     rr = (reward1 / risk) if risk > 0 else 0
     return {"tp1": tp1, "gain1_pct": gain1_pct, "tp2": tp2, "gain2_pct": gain2_pct, "sl": sl, "loss_pct": loss_pct, "rr": rr}
+
+# --- หาแนวต้านอัตโนมัติ (High 20/60/120 วัน) ---
+def find_resistances(df, current_price: float):
+    r_20d = float(df['High'].tail(20).max())
+    r_60d = float(df['High'].tail(60).max())
+    r_120d = float(df['High'].tail(120).max())
+
+    candidates = sorted(list(set([
+        round_to_set_tick(r) for r in [r_20d, r_60d, r_120d]
+        if r > current_price * 1.005
+    ])))
+
+    r1 = candidates[0] if len(candidates) >= 1 else None
+    r2 = candidates[1] if len(candidates) >= 2 else None
+    return r1, r2
 
 # --- คำนวณ Indicator ---
 def calculate_indicators(df):
@@ -157,6 +202,30 @@ with st.sidebar:
     api_keys_list = [k.strip() for k in gemini_api_keys_raw.split(",") if k.strip()]
     st.caption(f"โหลดไว้ทั้งหมด **{len(api_keys_list)}** คีย์ (สลับอัตโนมัติถ้าอันแรกเต็ม)")
     st.divider()
+
+    st.subheader("📂 กลุ่มหุ้นที่ต้องการสแกน")
+    scan_group = st.selectbox(
+        "เลือกกลุ่มหุ้น (ป้องกันโดนบล็อก)",
+        options=[
+            "SET100 (ค่าตั้งต้น - แนะนำ)",
+            "SET50 (เฉพาะหุ้นใหญ่ 50 ตัว)",
+            "mai (หุ้นเล็ก/เติบโต)",
+            "SET100 + mai (ทั้งหมด ~140 ตัว)"
+        ],
+        index=0
+    )
+    if scan_group.startswith("SET50"):
+        selected_universe = [f"{s}.BK" for s in sorted(SET50_LIST)]
+    elif scan_group.startswith("mai"):
+        selected_universe = [f"{s}.BK" for s in sorted(MAI_LIST)]
+    elif scan_group.startswith("SET100 + mai"):
+        selected_universe = [f"{s}.BK" for s in sorted(SET50_LIST | SET100_ONLY | MAI_LIST)]
+    else:
+        selected_universe = [f"{s}.BK" for s in sorted(SET50_LIST | SET100_ONLY)]
+
+    st.caption(f"จำนวนหุ้นที่จะสแกนรอบนี้: **{len(selected_universe)}** ตัว")
+    st.divider()
+
     st.subheader("🎯 เป้ากำไร / จุดตัดขาดทุน")
     tp1_setting = st.slider("เป้าเปิดโดดปลอดภัย TP1 (%)", 1.0, 5.0, 2.5, step=0.5)
     tp2_setting = st.slider("เป้าวิ่งแรง TP2 (%)", 3.0, 10.0, 5.0, step=0.5)
@@ -182,20 +251,21 @@ if set_val is not None:
         st.success(f"🟢 **สภาวะตลาดรวม (SET):** {set_val:,.2f} ({set_chg:+.2f} จุด / {set_chg_pct:+.2f}%) — ตลาดเอื้อต่อการเทรดเปิดโดด")
 else:
     st.info("ℹ️ กำลังรอข้อมูลดัชนี SET Index จาก Yahoo Finance (รีเฟรชใหม่อีกครั้งหากไม่ขึ้น)")
-tab1, tab2 = st.tabs(["🔍 1. สแกนหุ้นทั้งตลาด", "📸 2. ยืนยันด้วยภาพ Streaming"])
 
-# ==================== แท็บที่ 1: สแกนทั้งตลาด ====================
+tab1, tab2 = st.tabs(["🔍 1. สแกนหุ้น", "📸 2. ยืนยันด้วยภาพ Streaming"])
+
+# ==================== แท็บที่ 1: สแกนหุ้น ====================
 with tab1:
-    st.caption(f"กรองเฉพาะหุ้นที่บวก {min_chg_pct:.1f}% ถึง {max_chg_pct:.1f}% (ไม่ไล่ราคาหุ้นที่บวกแรงเกินไปจนเสี่ยงโดนขายตอนเปิด)")
+    st.caption(f"กำลังตั้งค่าสแกนกลุ่ม: **{scan_group}** ({len(selected_universe)} ตัว) • เปลี่ยนกลุ่มได้ที่เมนูตั้งค่าด้านซ้าย (`>>`)")
     if st.button("🔍 สแกนหาหุ้น Top Picks ทันที", type="primary", use_container_width=True):
         progress = st.progress(0, text="กำลังดึงข้อมูลหุ้น...")
         results = []
         end_date = datetime.now() + timedelta(days=1)
-        start_date = end_date - timedelta(days=120)
-        data = yf.download(SET_UNIVERSE, start=start_date.strftime("%Y-%m-%d"), end=end_date.strftime("%Y-%m-%d"), group_by="ticker", threads=True, progress=False)
+        start_date = end_date - timedelta(days=180)
+        data = yf.download(selected_universe, start=start_date.strftime("%Y-%m-%d"), end=end_date.strftime("%Y-%m-%d"), group_by="ticker", threads=True, progress=False)
 
-        for i, sym in enumerate(SET_UNIVERSE):
-            progress.progress((i + 1) / len(SET_UNIVERSE), text=f"วิเคราะห์ {sym.replace('.BK', '')}")
+        for i, sym in enumerate(selected_universe):
+            progress.progress((i + 1) / len(selected_universe), text=f"วิเคราะห์ {sym.replace('.BK', '')}")
             try:
                 if sym in data.columns.levels[0]:
                     df = data[sym].dropna()
@@ -209,7 +279,6 @@ with tab1:
                     val_mb = (c * v) / 1_000_000
                     rng = h - l
 
-                    # กรองพื้นฐาน + กันหุ้นบวกแรงเกินไปในวันเดียว
                     if val_mb < min_val or rng <= 0 or c <= o: continue
                     if chg_pct < min_chg_pct or chg_pct > max_chg_pct: continue
 
@@ -240,11 +309,15 @@ with tab1:
 
                     if score >= min_score:
                         plan = calc_trade_plan(c, l, atr, tp1_setting, tp2_setting, sl_setting)
+                        r1, r2 = find_resistances(df, c)
+                        cat_badge = get_stock_category(sym, c, rvol, val_mb, chg_pct, h, l)
                         results.append({
                             "Symbol": sym.replace(".BK", ""),
+                            "Category": cat_badge,
                             "Score": score, "Price": c, "ChgPct": chg_pct,
                             "RVOL": rvol, "ValueMB": val_mb,
-                            "Reasons": " • ".join(reasons), "Plan": plan
+                            "Reasons": " • ".join(reasons), "Plan": plan,
+                            "R1": r1, "R2": r2
                         })
             except Exception:
                 continue
@@ -257,8 +330,8 @@ with tab1:
             for r in results:
                 pl = r["Plan"]
                 with st.container(border=True):
-                    c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
-                    c1.subheader(f"{r['Symbol']}")
+                    c1, c2, c3, c4 = st.columns([2.2, 1, 1, 1])
+                    c1.subheader(f"{r['Symbol']}  ·  {r['Category']}")
                     c1.caption(r['Reasons'])
                     c2.metric("คะแนน", f"{r['Score']}/100")
                     c3.metric("ราคาล่าสุด", f"{r['Price']:.2f} ฿", f"{r['ChgPct']:+.2f}%")
@@ -270,10 +343,20 @@ with tab1:
                     p3.metric("🔴 SL", f"{pl['sl']:.2f} ฿", f"{pl['loss_pct']:+.2f}%", delta_color="inverse")
                     p4.metric("⚖️ R:R", f"1 : {pl['rr']:.2f}")
 
+                    if r["R1"]:
+                        r_text = f"🧱 **แนวต้านสำคัญบนกราฟ:** R1 = **{r['R1']:.2f} ฿**"
+                        if r["R2"]:
+                            r_text += f" | R2 = **{r['R2']:.2f} ฿**"
+                        st.info(r_text)
+                        if pl['tp1'] > r["R1"]:
+                            st.caption(f"💡 *คำแนะนำ: เป้า TP1 ({pl['tp1']:.2f}) สูงกว่าแนวต้าน R1 ({r['R1']:.2f}) แนะนำให้พิจารณาขยับลงมาขายดักหน้าแนวต้านที่ **{round_to_set_tick(r['R1'] - 0.01):.2f} ฿** หรือ **{r['R1']:.2f} ฿** จะปลอดภัยกว่าครับ*")
+                    else:
+                        st.success("🚀 **Blue Sky:** ราคาเบรกสูงสุดในรอบ 6 เดือนแล้ว ไม่มีแนวต้านเดิมขวางทาง ใช้เป้า TP1 / TP2 หรือ Trailing Stop ได้เลย!")
+
 # ==================== แท็บที่ 2: ยืนยันจากรูป Streaming ====================
 with tab2:
     st.subheader("📸 อัปโหลดภาพหน้าจอ Quote จากแอป Streaming")
-    st.caption("ปรับน้ำหนักคะแนนใหม่: เน้น **ต้นทุนเฉลี่ย (Average)** และ **ช่วงการบวกที่ปลอดภัย** มากขึ้น ลดการโดนหลอกด้วยกำแพง Bid/Offer")
+    st.caption("รองรับหุ้นทุกตัวในตลาด (SET / mai) พร้อมติดป้ายประเภทหุ้น และเทียบแนวต้านอัตโนมัติ")
 
     uploaded_file = st.file_uploader("เลือกรูปแคปหน้าจอหุ้น (JPG/PNG)", type=["jpg", "jpeg", "png"])
     if uploaded_file is not None:
@@ -315,8 +398,10 @@ with tab2:
                             atr = float(last_row['ATR14']) if pd.notna(last_row['ATR14']) else 0.0
 
                             plan = calc_trade_plan(price, low, atr, tp1_setting, tp2_setting, sl_setting)
+                            r1, r2 = find_resistances(df, price)
+                            rvol = vol / avg_vol10 if avg_vol10 > 0 else 0
+                            cat_badge = get_stock_category(sym, price, rvol, val_mb, chg_pct, high, low)
 
-                            # --- สูตรคะแนน 100 เต็มฉบับปรับสมดุลกันหลอก ---
                             score = 0
                             details = []
 
@@ -330,7 +415,7 @@ with tab2:
                             else:
                                 details.append(("❌ ปิดไม่สวย", f"โซน {close_pos*100:.0f}% ของแท่ง (+0)"))
 
-                            # 2. ราคาสูงกว่าต้นทุนเฉลี่ยวันนี้ Average (20 คะแนน - โกหกยากที่สุด)
+                            # 2. ราคาสูงกว่าต้นทุนเฉลี่ยวันนี้ Average (20 คะแนน)
                             if price > avg_p:
                                 diff_avg = ((price - avg_p) / avg_p) * 100
                                 score += 20; details.append(("✅ ยืนเหนือต้นทุนเฉลี่ยวันนี้ (Average)", f"{price:.2f} > {avg_p:.2f} (+{diff_avg:.2f}%) (+20)"))
@@ -338,7 +423,6 @@ with tab2:
                                 details.append(("❌ หลุดต้นทุนเฉลี่ยวันนี้", f"{price:.2f} < {avg_p:.2f} (+0)"))
 
                             # 3. วอลุ่มจริง RVOL (15 คะแนน)
-                            rvol = vol / avg_vol10 if avg_vol10 > 0 else 0
                             if rvol >= 1.5:
                                 score += 15; details.append(("✅ วอลุ่มเข้าจริง (Real-Time)", f"{rvol:.1f}x ของค่าเฉลี่ย 10 วัน (+15)"))
                             elif rvol >= 1.0:
@@ -368,7 +452,7 @@ with tab2:
                             else:
                                 details.append(("❌ อยู่ใต้ EMA20", f"EMA20={ema20:.2f} (+0)"))
 
-                            # 7. Bid/Offer 5 ช่อง (ลดเหลือ 10 คะแนน กันโดน Spoofing)
+                            # 7. Bid/Offer 5 ช่อง (10 คะแนน)
                             if bid_offer_ratio >= 1.1:
                                 score += 10; details.append(("✅ ฝั่ง Bid หนุนดี", f"Bid/Offer = {bid_offer_ratio:.2f}x (+10)"))
                             elif bid_offer_ratio >= 0.7:
@@ -378,7 +462,7 @@ with tab2:
 
                             st.divider()
                             verdict = "🔥 น่าซื้อ ATC (โอกาสเปิดโดดสูง)" if score >= 80 else ("🟡 กลางๆ / แบ่งไม้เล็กหรือรอยืนยัน" if score >= 65 else "🛑 ไม่ควรห่อข้าม (ความเสี่ยงสูง)")
-                            st.subheader(f"ผลยืนยันหุ้น: {sym} — {score}/100 คะแนน")
+                            st.subheader(f"ผลยืนยันหุ้น: {sym} ({cat_badge}) — {score}/100 คะแนน")
                             st.info(f"**คำแนะนำ:** {verdict}")
 
                             with st.container(border=True):
@@ -388,6 +472,16 @@ with tab2:
                                 p2.metric("🚀 TP2 (ไปต่อ)", f"{plan['tp2']:.2f} ฿", f"{plan['gain2_pct']:+.2f}%")
                                 p3.metric("🔴 SL (คัดผิดทาง)", f"{plan['sl']:.2f} ฿", f"{plan['loss_pct']:+.2f}%", delta_color="inverse")
                                 p4.metric("⚖️ R:R", f"1 : {plan['rr']:.2f}")
+
+                                if r1:
+                                    r_text = f"🧱 **แนวต้านสำคัญบนกราฟ:** R1 = **{r1:.2f} ฿**"
+                                    if r2:
+                                        r_text += f" | R2 = **{r2:.2f} ฿**"
+                                    st.info(r_text)
+                                    if plan['tp1'] > r1:
+                                        st.caption(f"💡 *คำแนะนำ: เป้า TP1 ({plan['tp1']:.2f}) สูงกว่าแนวต้าน R1 ({r1:.2f}) แนะนำให้พิจารณาขยับลงมาขายดักหน้าแนวต้านที่ **{round_to_set_tick(r1 - 0.01):.2f} ฿** หรือ **{r1:.2f} ฿** จะปลอดภัยกว่าครับ*")
+                                else:
+                                    st.success("🚀 **Blue Sky:** ราคาเบรกสูงสุดในรอบ 6 เดือนแล้ว ไม่มีแนวต้านเดิมขวางทาง ใช้เป้า TP1 / TP2 หรือ Trailing Stop ได้เลย!")
 
                             m1, m2, m3, m4 = st.columns(4)
                             m1.metric("ราคาปัจจุบัน", f"{price:.2f} ฿", f"{chg_pct:+.2f}%")
