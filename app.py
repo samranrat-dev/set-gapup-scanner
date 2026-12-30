@@ -126,14 +126,18 @@ def get_set_index_status():
     tickers = ["^SET.BK", "TDEX.BK"]
     for sym in tickers:
         try:
-            df = yf.Ticker(sym).history(period="5d")
-            if df is not None and not df.empty and len(df) >= 2:
-                last_close = float(df['Close'].iloc[-1])
-                prev_close = float(df['Close'].iloc[-2])
-                chg = last_close - prev_close
-                chg_pct = (chg / prev_close) * 100
-                label = "SET" if sym == "^SET.BK" else "SET (อ้างอิง TDEX)"
-                return last_close, chg, chg_pct, label
+            df = yf.Ticker(sym).history(period="10d")
+            if df is not None and not df.empty:
+                closes = df['Close'].dropna()
+                if len(closes) >= 2:
+                    last_close = float(closes.iloc[-1])
+                    prev_close = float(closes.iloc[-2])
+                    if np.isnan(last_close) or np.isnan(prev_close) or prev_close == 0:
+                        continue
+                    chg = last_close - prev_close
+                    chg_pct = (chg / prev_close) * 100
+                    label = "SET" if sym == "^SET.BK" else "SET (อ้างอิง TDEX)"
+                    return last_close, chg, chg_pct, label
         except Exception:
             continue
     return None, 0.0, 0.0, "SET"
