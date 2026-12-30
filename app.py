@@ -44,7 +44,7 @@ div[data-testid="stRadio"] div[role="radiogroup"] label {
     cursor: pointer !important;
     width: 100% !important;
 }
-/* ซ่อนจุดวงกลมหน้าปุ่ม */
+/* ซ่อนเฉพาะจุดวงกลมหน้าปุ่ม */
 div[data-testid="stRadio"] div[role="radiogroup"] label > div:first-child {
     display: none !important;
 }
@@ -58,11 +58,6 @@ div[data-testid="stRadio"] div[role="radiogroup"] label p {
     margin: 0 !important;
     color: inherit !important;
     font-weight: 600 !important;
-}
-/* ซ่อนจุดวงกลมของปุ่ม Radio ในทุกเวอร์ชัน */
-div[data-testid="stRadio"] input[type="radio"],
-div[data-testid="stRadio"] label > div:first-of-type {
-    display: none !important;
 }
 </style>
 """, unsafe_allow_html=True)
