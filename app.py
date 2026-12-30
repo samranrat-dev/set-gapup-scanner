@@ -123,6 +123,16 @@ def get_stock_category(symbol: str, price: float, rvol: float, value_mb: float, 
 
 @st.cache_data(ttl=600)
 def get_set_index_status():
+    import os
+    cache_path = "data_cache/set_status.json"
+    if os.path.exists(cache_path):
+        try:
+            with open(cache_path, "r", encoding="utf-8") as f:
+                s = json.load(f)
+            if s.get("price") is not None:
+                return s["price"], s["chg"], s["chg_pct"], f"{s['label']} • {s.get('date','')}"
+        except Exception:
+            pass
     tickers = ["^SET.BK", "TDEX.BK"]
     for sym in tickers:
         try:
@@ -363,10 +373,47 @@ if active_tab == TAB_OPTIONS[0]:
             results = []
             swing_results = []
             vcp_results = []
+            import os
+            cache_pkl = "data_cache/stocks_data.pkl"
+            meta_path = "data_cache/meta.json"
+            
+            # 1. ลองโหลดสดจาก Yahoo Finance ก่อน
             end_date = datetime.now() + timedelta(days=1)
             start_date = end_date - timedelta(days=180)
-            data = yf.download(selected_universe, start=start_date.strftime("%Y-%m-%d"), end=end_date.strftime("%Y-%m-%d"), group_by="ticker", threads=True, progress=False)
+            data = yf.download(
+                selected_universe,
+                start=start_date.strftime("%Y-%m-%d"),
+                end=end_date.strftime("%Y-%m-%d"),
+                group_by="ticker",
+                threads=True,
+                progress=False
+            )
 
+            # 2. เช็กว่ามีไฟล์แคชไหม และเทียบวันที่ล่าสุดกัน
+            use_cache = False
+            if (not is_custom_mode) and os.path.exists(cache_pkl):
+                try:
+                    cached_data = pd.read_pickle(cache_pkl)
+                    # ถ้าโหลดสดมาได้ข้อมูลว่าง ให้ใช้แคชแทน
+                    if data is None or data.empty:
+                        use_cache = True
+                    else:
+                        # เทียบวันที่ล่าสุดของข้อมูลสด vs แคช (ดูจาก PTT.BK เป็นตัวแทน)
+                        live_dates = data["PTT.BK"]["Close"].dropna().index if "PTT.BK" in data.columns.levels[0] else []
+                        cache_dates = cached_data["PTT.BK"]["Close"].dropna().index if "PTT.BK" in cached_data.columns.levels[0] else []
+                        if len(cache_dates) > 0 and (len(live_dates) == 0 or live_dates[-1] < cache_dates[-1]):
+                            use_cache = True
+                except Exception:
+                    pass
+
+            if use_cache:
+                data = cached_data
+                if os.path.exists(meta_path):
+                    with open(meta_path, "r", encoding="utf-8") as f:
+                        meta = json.load(f)
+                    st.caption(f"📦 Yahoo ส่งข้อมูลช้ากว่าปกติ ระบบจึงสลับมาใช้ข้อมูลล่าสุดที่บันทึกไว้เมื่อ: **{meta.get('updated_at', '')}**")
+            else:
+                st.caption("🌐 ใช้ข้อมูลสดจาก Yahoo Finance")
             for i, sym in enumerate(selected_universe):
                 progress.progress((i + 1) / len(selected_universe), text=f"วิเคราะห์ {sym.replace('.BK', '')}")
                 try:
