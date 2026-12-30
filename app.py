@@ -296,9 +296,15 @@ with st.sidebar:
         min_score = st.slider("คะแนนขั้นต่ำ (แท็บ 1)", 50, 95, 75, step=5)
         min_val = st.number_input("มูลค่าซื้อขายขั้นต่ำ (ล้านบาท)", 5, 500, 30, step=10)
         max_picks = st.selectbox("จำนวน Top Picks", [1, 2, 3, 5], index=2)
+        st.divider()
+        st.subheader("🔥 เกณฑ์คัด VCP (แท็บ 4)")
+        vcp_min_rr = st.slider("R:R ขั้นต่ำ (VCP)", 0.8, 3.0, 1.2, step=0.1)
+        vcp_max_days = st.slider("ระยะเวลาถึงเป้าสูงสุด (วัน)", 2, 10, 7, step=1)
     else:
+        else:
         min_chg_pct, max_chg_pct = -100.0, 100.0
         min_score, min_val, max_picks = 0, 0.0, len(selected_universe)
+        vcp_min_rr, vcp_max_days = 0.0, 99    
 
 # --- ส่วนหัว + แถบเตือนสภาวะตลาดรวม SET Index ---
 st.markdown("<h4 style='margin-top:0; margin-bottom:0.4rem; white-space:nowrap;'>🚀 SET Gap-Up Scanner Pro</h4>", unsafe_allow_html=True)
@@ -419,7 +425,7 @@ if active_tab == TAB_OPTIONS[0]:
                         rr_vcp = ((target_for_rr - c) / risk) if risk > 0 else 0
 
                         # คัดเฉพาะ R:R >= 1.5 และคาดว่าจะถึงเป้าไม่เกิน 5.0 วัน (ยกเว้นโหมดดูหุ้นเอง)
-                        if is_custom_mode or (rr_vcp >= 1.5 and target_days <= 5.0):
+                        if is_custom_mode or (rr_vcp >= vcp_min_rr and target_days <= vcp_max_days):
                             vcp_results.append({
                                 "Symbol": sym.replace(".BK", ""),
                                 "Category": get_stock_category(sym, c, rvol, val_mb, chg_pct, h, l),
@@ -744,13 +750,13 @@ elif active_tab == TAB_OPTIONS[2]:
 # ==================== แท็บที่ 4: หุ้น VCP ฟอร์มตัวรอเบรก ====================
 elif active_tab == TAB_OPTIONS[3]:
     st.subheader("🔥 หุ้น VCP ฟอร์มตัวรอเบรกขึ้นแรง")
-    st.caption("คัดเฉพาะ **กรอบ 10 วันแคบ ≤ 7%** • **วอลุ่มแห้ง < 75%** • **จ่อ R1 ≤ 4%** • **R:R ≥ 1.5** • **ถึงเป้า ≤ 5 วัน**")
+    st.caption(f"คัดเฉพาะ **กรอบ 10 วันแคบ ≤ 7%** • **วอลุ่มแห้ง < 75%** • **จ่อ R1 ≤ 4%** • **R:R ≥ {vcp_min_rr:.1f}** • **ถึงเป้า ≤ {vcp_max_days} วัน**")
 
     vcp_data = st.session_state.get("vcp_results", None)
     if vcp_data is None:
         st.info("ℹ️ กรุณากดปุ่ม **สแกนหาหุ้น Top Picks ทันที** ในแท็บที่ 1 ก่อนครับ")
     elif not vcp_data:
-        st.warning("🛑 รอบสแกนล่าสุดยังไม่พบหุ้น VCP ที่ผ่านเกณฑ์ (R:R ≥ 1.5 และถึงเป้าใน ≤ 5 วัน) ครับ")
+        st.warning(f"🛑 รอบสแกนล่าสุดยังไม่พบหุ้น VCP ที่ผ่านเกณฑ์ (R:R ≥ {vcp_min_rr:.1f} และถึงเป้าใน ≤ {vcp_max_days} วัน) ครับ")
     else:
         for r in vcp_data:
             # คำนวณเวลาถือสูงสุดหลังเบรก (บวกเผื่อ 2 วัน แต่ไม่เกิน 7 วัน)
