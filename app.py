@@ -76,20 +76,21 @@ def get_stock_category(symbol: str, price: float, rvol: float, value_mb: float, 
 
 @st.cache_data(ttl=600)
 def get_set_index_status():
-    try:
-        df = yf.download("^SET.BK", period="5d", progress=False)
-        if isinstance(df.columns, pd.MultiIndex):
-            df.columns = df.columns.get_level_values(0)
-        df = df.dropna()
-        if len(df) >= 2:
-            last_close = float(df['Close'].iloc[-1])
-            prev_close = float(df['Close'].iloc[-2])
-            chg = last_close - prev_close
-            chg_pct = (chg / prev_close) * 100
-            return last_close, chg, chg_pct
-    except Exception:
-        pass
-    return None, 0.0, 0.0
+    # ลองดึงจาก SET Index ตรงๆ ก่อน ถ้าไม่ได้ให้ใช้ TDEX.BK (ETF หุ้นไทย) เป็นตัวแทน
+    tickers = ["^SET.BK", "TDEX.BK"]
+    for sym in tickers:
+        try:
+            df = yf.Ticker(sym).history(period="5d")
+            if df is not None and not df.empty and len(df) >= 2:
+                last_close = float(df['Close'].iloc[-1])
+                prev_close = float(df['Close'].iloc[-2])
+                chg = last_close - prev_close
+                chg_pct = (chg / prev_close) * 100
+                label = "SET" if sym == "^SET.BK" else "SET (อ้างอิง TDEX)"
+                return last_close, chg, chg_pct, label
+        except Exception:
+            continue
+    return None, 0.0, 0.0, "SET"
 
 def calc_trade_plan(entry_price: float, today_low: float, atr: float = 0.0, tp1_pct: float = 2.5, tp2_pct: float = 5.0, sl_pct: float = 2.5):
     raw_tp1 = entry_price * (1 + tp1_pct / 100.0)
@@ -223,10 +224,10 @@ with st.sidebar:
         selected_universe = [f"{s}.BK" for s in sorted(SET50_LIST | SET100_ONLY | MAI_LIST)]
     elif is_custom_mode:
         custom_raw = st.text_input(
-    "พิมพ์ชื่อหุ้นคั่นด้วยลูกน้ำ (,)",
-    value="",
-    placeholder="เช่น PTT, KBANK, MBK, PSL"
-)
+            "พิมพ์ชื่อหุ้นคั่นด้วยลูกน้ำ (,)",
+            value="",
+            placeholder="เช่น PTT, KBANK, MBK, PSL"
+        )
         selected_universe = [f"{s.strip().upper()}.BK" for s in custom_raw.split(",") if s.strip()]
         st.success("✨ **โหมดดูหุ้นเอง:** ยกเลิกตัวกรองทั้งหมดให้อัตโนมัติ แสดงข้อมูลครบทุกตัวที่พิมพ์")
     else:
@@ -256,16 +257,16 @@ with st.sidebar:
 
 # --- ส่วนหัว + แถบเตือนสภาวะตลาดรวม SET Index ---
 st.title("🚀 SET Gap-Up Scanner Pro")
-set_val, set_chg, set_chg_pct = get_set_index_status()
+set_val, set_chg, set_chg_pct, set_label = get_set_index_status()
 if set_val is not None:
-    if set_chg <= -15:
-        st.error(f"⚠️ **สภาวะตลาดรวม (SET):** {set_val:,.2f} ({set_chg:+.2f} จุด / {set_chg_pct:+.2f}%) — ตลาดลบหนัก! แนะนำลดขนาดไม้หรือถือเงินสด")
-    elif set_chg <= -5:
-        st.warning(f"🟡 **สภาวะตลาดรวม (SET):** {set_val:,.2f} ({set_chg:+.2f} จุด / {set_chg_pct:+.2f}%) — ตลาดผันผวน คัดเฉพาะตัวเกรด A+ เท่านั้น")
+    if set_chg_pct <= -1.0:
+        st.error(f"⚠️ **สภาวะตลาดรวม ({set_label}):** {set_val:,.2f} ({set_chg:+.2f} / {set_chg_pct:+.2f}%) — ตลาดลบหนัก! แนะนำลดขนาดไม้หรือถือเงินสด")
+    elif set_chg_pct <= -0.3:
+        st.warning(f"🟡 **สภาวะตลาดรวม ({set_label}):** {set_val:,.2f} ({set_chg:+.2f} / {set_chg_pct:+.2f}%) — ตลาดผันผวน คัดเฉพาะตัวเกรด A+ เท่านั้น")
     else:
-        st.success(f"🟢 **สภาวะตลาดรวม (SET):** {set_val:,.2f} ({set_chg:+.2f} จุด / {set_chg_pct:+.2f}%) — ตลาดเอื้อต่อการเทรดเปิดโดด")
+        st.success(f"🟢 **สภาวะตลาดรวม ({set_label}):** {set_val:,.2f} ({set_chg:+.2f} / {set_chg_pct:+.2f}%) — ตลาดเอื้อต่อการเทรดเปิดโดด")
 else:
-    st.info("ℹ️ กำลังรอข้อมูลดัชนี SET Index จาก Yahoo Finance (รีเฟรชใหม่อีกครั้งหากไม่ขึ้น)")
+    st.info("ℹ️ ไม่สามารถดึงข้อมูลดัชนีตลาดรวมได้ชั่วคราว (ยังกดสแกนหุ้นได้ตามปกติครับ)")
 
 tab1, tab2, tab3 = st.tabs(["🔍 1. สแกน Gap-Up (1 วัน)", "📸 2. ยืนยันด้วยภาพ", "📈 3. อัพไซด์สูง (เป้า 3 วัน)"])
 
