@@ -289,7 +289,7 @@ with st.sidebar:
             "SET100 + mai (ทั้งหมด ~140 ตัว)",
             "กำหนดเอง (Watchlist ส่วนตัว)"
         ],
-        index=3
+        index=0
     )
     is_custom_mode = scan_group.startswith("กำหนดเอง")
 
@@ -667,9 +667,6 @@ if active_tab == TAB_OPTIONS[0]:
                     else:
                         st.success("🚀 **Blue Sky:** เบรกสูงสุดในรอบ 6 เดือน ไม่มีแนวต้านเดิมขวางทาง!")
 
-
-
-
 # ==================== แท็บที่ 2: ยืนยันจากรูป Streaming (รองรับหลายรูปพร้อมกัน) ====================
 elif active_tab == TAB_OPTIONS[1]:
     st.subheader("📸 อัปโหลดภาพหน้าจอ Quote จากแอป Streaming")
@@ -682,77 +679,6 @@ elif active_tab == TAB_OPTIONS[1]:
     )
 
     if uploaded_files:
-        # แสดงตัวอย่างรูปที่อัปโหลดแบบเรียงแถว
-        cols = st.columns(min(len(uploaded_files), 3))
-        for idx, f in enumerate(uploaded_files):
-            with cols[idx % 3]:
-                st.image(Image.open(f), caption=f"รูปที่ {idx + 1}", use_container_width=True)
-
-        if st.button(f"🤖 ให้ AI วิเคราะห์ทั้ง {len(uploaded_files)} รูปทีเดียว", type="primary", use_container_width=True):
-            if not api_keys_list:
-                st.error("⚠️ กรุณาใส่ Gemini API Key ในเมนูตั้งค่าด้านซ้ายก่อนนะครับ")
-            else:
-                batch_results = []
-                progress = st.progress(0, text="กำลังเริ่มวิเคราะห์รูปภาพ...")
-
-                for i, uploaded_file in enumerate(uploaded_files):
-                    progress.progress((i + 1) / len(uploaded_files), text=f"กำลังวิเคราะห์รูปที่ {i + 1}/{len(uploaded_files)}...")
-                    try:
-                        img = Image.open(uploaded_file)
-                        parsed, used_idx = extract_streaming_data(img, api_keys_list)
-                        if not parsed or "symbol" not in parsed:
-                            st.error(f"❌ รูปที่ {i + 1}: ไม่สามารถอ่านข้อมูลได้ กรุณาใช้ภาพแท็บ Quote แบบเต็มหน้า")
-                            continue
-
-                        sym = str(parsed["symbol"]).upper().strip()
-                        price = float(parsed["price"])
-                        high = float(parsed["high"])
-                        low = float(parsed["low"])
-                        avg_p = float(parsed["average"])
-                        chg_pct = float(parsed.get("change_pct", 0.0))
-                        vol = float(parsed["volume"])
-                        val_mb = float(parsed["value_k"]) / 1000.0
-                        total_bid = sum(float(x) for x in parsed.get("bid_volumes", []))
-                        total_offer = sum(float(x) for x in parsed.get("offer_volumes", []))
-                        bid_offer_ratio = (total_bid / total_offer) if total_offer > 0 else 1.0
-
-                        df = yf.download(f"{sym}.BK", period="6mo", progress=False)
-                        if isinstance(df.columns, pd.MultiIndex):
-                            df.columns = df.columns.get_level_values(0)
-                        df = calculate_indicators(df.dropna())
-                        last_row = df.iloc[-1]
-                        high20 = float(df['High'].tail(20).max())
-                        avg_vol10 = float(df['Volume'].tail(10).mean())
-                        ema20 = float(last_row['EMA20'])
-                        ema50 = float(last_row['EMA50'])
-                        atr = float(last_row['ATR14']) if pd.notna(last_row['ATR14']) else 0.0
-
-                        plan = calc_trade_plan(price, low, atr, tp1_setting, tp2_setting, sl_setting)
-                        r1, r2 = find_resistances(df, price)
-                        rvol = vol / avg_vol10 if avg_vol10 > 0 else 0
-                        cat_badge = get_stock_category(sym, price, rvol, val_mb, chg_pct, high, low)
-
-                        score = 0
-                        details = []
-
-                        rng = high - low
-                        close_pos = (price - low) / rng if rng > 0 else 0
-                        
-
-
-# ==================== แท็บที่ 2: ยืนยันจากรูป Streaming (รองรับหลายรูปพร้อมกัน) ====================
-elif active_tab == TAB_OPTIONS[1]:
-    st.subheader("📸 อัปโหลดภาพหน้าจอ Quote จากแอป Streaming")
-    st.caption("กดอัปโหลดครั้งเดียว **เลือกได้หลายรูปพร้อมกัน (เช่น 2–3 รูป)** เพื่อวิเคราะห์และเทียบคะแนนทีเดียว")
-
-    uploaded_files = st.file_uploader(
-        "เลือกรูปแคปหน้าจอหุ้น (JPG/PNG — เลือกได้หลายไฟล์)",
-        type=["jpg", "jpeg", "png"],
-        accept_multiple_files=True
-    )
-
-    if uploaded_files:
-        # แสดงตัวอย่างรูปที่อัปโหลดแบบเรียงแถว
         cols = st.columns(min(len(uploaded_files), 3))
         for idx, f in enumerate(uploaded_files):
             with cols[idx % 3]:
@@ -884,7 +810,6 @@ elif active_tab == TAB_OPTIONS[1]:
 
                 progress.empty()
 
-                # เรียงลำดับตามคะแนนมากไปน้อย เพื่อให้เทียบตัดสินใจง่ายที่สุด
                 batch_results.sort(key=lambda x: (len(x["red_flags"]) == 0, x["score"]), reverse=True)
 
                 for res in batch_results:
@@ -942,8 +867,6 @@ elif active_tab == TAB_OPTIONS[1]:
                     with st.expander(f"ดูรายละเอียดการตรวจสอบทีละข้อ ({res['sym']})"):
                         for title, desc in res["details"]:
                             st.write(f"- {title} : {desc}")
-                    except Exception as e:
-                        st.error(f"เกิดข้อผิดพลาด: {e}")
 
 # ==================== แท็บที่ 3: อัพไซด์สูง เป้า 3 วัน ====================
 elif active_tab == TAB_OPTIONS[2]:
