@@ -741,32 +741,7 @@ elif active_tab == TAB_OPTIONS[1]:
                             else:
                                 details.append(("❌ วอลุ่มบางกว่าปกติ", f"{rvol:.1f}x ของค่าเฉลี่ย 10 วัน (+0)"))
 
-                            if 0.5 <= chg_pct <= 6.5:
-                                score += 10; details.append(("✅ %Change อยู่ในโซนปลอดภัย", f"{chg_pct:+.2f}% (ไม่บวกแรงเกินไป) (+10)"))
-                            elif chg_pct > 6.5:
-                                score += 3; details.append(("⚠️ บวกแรงไปแล้วในวันเดียว", f"{chg_pct:+.2f}% (เสี่ยงเปิดแล้วโดนขาย) (+3)"))
-                            else:
-                                details.append(("🟡 ยังไม่ค่อยมีแรงส่ง", f"{chg_pct:+.2f}% (+0)"))
 
-                            if price >= high20 * 0.99:
-                                score += 15; details.append(("✅ เบรก/จ่อเบรก High 20 วัน", f"{price:.2f} vs แนวต้าน {high20:.2f} (+15)"))
-                            else:
-                                details.append(("🟡 ยังไม่ผ่านแนวต้าน 20 วัน", f"แนวต้าน {high20:.2f} (+0)"))
-
-                            if price > ema20 > ema50:
-                                score += 10; details.append(("✅ เทรนด์หลักเป็นขาขึ้น", f"EMA20={ema20:.2f} > EMA50={ema50:.2f} (+10)"))
-                            elif price > ema20:
-                                score += 6; details.append(("🟡 ยืนเหนือ EMA20 ได้", f"EMA20={ema20:.2f} (+6)"))
-                            else:
-                                details.append(("❌ อยู่ใต้ EMA20", f"EMA20={ema20:.2f} (+0)"))
-
-                            red_flags = []
-                            if bid_offer_ratio >= 1.1:
-                                score += 10
-                                details.append(("✅ ฝั่ง Bid หนุนดี", f"Bid/Offer = {bid_offer_ratio:.2f}x (+10)"))
-                            elif bid_offer_ratio >= 0.7:
-                                score += 6
-                                details.append(("🟡 Bid/Offer สูสีกัน", f"Bid/Offer = {bid_offer_ratio:.2f}x (+6)"))
 # ==================== แท็บที่ 2: ยืนยันจากรูป Streaming (รองรับหลายรูปพร้อมกัน) ====================
 elif active_tab == TAB_OPTIONS[1]:
     st.subheader("📸 อัปโหลดภาพหน้าจอ Quote จากแอป Streaming")
@@ -855,72 +830,7 @@ elif active_tab == TAB_OPTIONS[1]:
                             details.append(("❌ วอลุ่มบางกว่าปกติ", f"{rvol:.1f}x ของค่าเฉลี่ย 10 วัน (+0)"))
 
                         if 0.5 <= chg_pct <= 6.5:
-                            score += 10; details.append(("✅ %Change อยู่ในโซนปลอดภัย", f"{chg_pct:+.2f}% (ไม่บวกแรงเกินไป) (+10)"))
-                        elif chg_pct > 6.5:
-                            score += 3; details.append(("⚠️ บวกแรงไปแล้วในวันเดียว", f"{chg_pct:+.2f}% (เสี่ยงเปิดแล้วโดนขาย) (+3)"))
-                        else:
-                            details.append(("🟡 ยังไม่ค่อยมีแรงส่ง", f"{chg_pct:+.2f}% (+0)"))
 
-                        if price >= high20 * 0.99:
-                            score += 15; details.append(("✅ เบรก/จ่อเบรก High 20 วัน", f"{price:.2f} vs แนวต้าน {high20:.2f} (+15)"))
-                        else:
-                            details.append(("🟡 ยังไม่ผ่านแนวต้าน 20 วัน", f"แนวต้าน {high20:.2f} (+0)"))
-
-                        if price > ema20 > ema50:
-                            score += 10; details.append(("✅ เทรนด์หลักเป็นขาขึ้น", f"EMA20={ema20:.2f} > EMA50={ema50:.2f} (+10)"))
-                        elif price > ema20:
-                            score += 6; details.append(("🟡 ยืนเหนือ EMA20 ได้", f"EMA20={ema20:.2f} (+6)"))
-                        else:
-                            details.append(("❌ อยู่ใต้ EMA20", f"EMA20={ema20:.2f} (+0)"))
-
-                        red_flags = []
-                        if bid_offer_ratio >= 1.1:
-                            score += 10
-                            details.append(("✅ ฝั่ง Bid หนุนดี", f"Bid/Offer = {bid_offer_ratio:.2f}x (+10)"))
-                        elif bid_offer_ratio >= 0.7:
-                            score += 6
-                            details.append(("🟡 Bid/Offer สูสีกัน", f"Bid/Offer = {bid_offer_ratio:.2f}x (+6)"))
-                        elif bid_offer_ratio >= 0.3:
-                            score += 2
-                            details.append(("⚠️ Offer ค่อนข้างหนา", f"Bid {total_bid:,.0f} vs Offer {total_offer:,.0f} ({bid_offer_ratio:.2f}x) (+2)"))
-                        else:
-                            details.append(("🔴 Offer หนาผิดปกติ (ระวังโดนขวาง/ทุบ)", f"Bid {total_bid:,.0f} vs Offer {total_offer:,.0f} ({bid_offer_ratio:.2f}x) (+0)"))
-                            red_flags.append(f"**Offer หนาเกินไป ({bid_offer_ratio:.2f}x):** ฝั่งขายกดหนากว่าฝั่งซื้อมาก ต้องดูให้แน่ใจว่ามีแรงกวาดผ่านได้จริง")
-
-                        if plan['rr'] < 1.0:
-                            red_flags.append(f"**R:R ต่ำกว่า 1 ({plan['rr']:.2f}):** เป้า TP1 เสี่ยงมากกว่ากำไร แนะนำข้ามหรือเน้นลุ้นเป้า R1 แทน")
-
-                        if red_flags and score >= 70:
-                            verdict = "⚠️ ระวัง! ทรงสวยแต่ติดธงแดง (ควรรอจังหวะ/ลดขนาดไม้)"
-                        elif score >= 80:
-                            verdict = "🔥 น่าซื้อ ATC (โอกาสเปิดโดดสูง)"
-                        elif score >= 65:
-                            verdict = "🟡 กลางๆ / แบ่งไม้เล็กหรือรอยืนยัน"
-                        else:
-                            verdict = "🛑 ไม่ควรห่อข้าม (ความเสี่ยงสูง)"
-
-                        batch_results.append({
-                            "sym": sym, "cat_badge": cat_badge, "score": score,
-                            "used_idx": used_idx, "verdict": verdict, "red_flags": red_flags,
-                            "price": price, "chg_pct": chg_pct, "val_mb": val_mb,
-                            "total_bid": total_bid, "total_offer": total_offer,
-                            "plan": plan, "r1": r1, "r2": r2, "atr": atr, "details": details
-                        })
-                    except Exception as e:
-                        st.error(f"❌ รูปที่ {i + 1} เกิดข้อผิดพลาด: {e}")
-
-                progress.empty()
-
-                # เรียงลำดับตามคะแนนมากไปน้อย เพื่อให้เทียบตัดสินใจง่ายที่สุด
-                batch_results.sort(key=lambda x: (len(x["red_flags"]) == 0, x["score"]), reverse=True)
-
-                for res in batch_results:
-                    st.divider()
-                    st.subheader(f"ผลยืนยันหุ้น: {res['sym']} ({res['cat_badge']}) — {res['score']}/100 คะแนน")
-                    st.caption(f"✅ วิเคราะห์สำเร็จด้วย API Key ลำดับที่ {res['used_idx']}")
-                    if res["red_flags"]:
-                        st.error("🚨 **สัญญาณเตือนก่อนตัดสินใจ:**  \n" + "  \n".join([f"• {flag}" for flag in res["red_flags"]]))
-                    st.info(f"**คำแนะนำ:** {res['verdict']}")
 
 # ==================== แท็บที่ 2: ยืนยันจากรูป Streaming (รองรับหลายรูปพร้อมกัน) ====================
 elif active_tab == TAB_OPTIONS[1]:
