@@ -667,79 +667,7 @@ if active_tab == TAB_OPTIONS[0]:
                     else:
                         st.success("🚀 **Blue Sky:** เบรกสูงสุดในรอบ 6 เดือน ไม่มีแนวต้านเดิมขวางทาง!")
 
-# ==================== แท็บที่ 2: ยืนยันจากรูป Streaming ====================
-elif active_tab == TAB_OPTIONS[1]:
-    st.subheader("📸 อัปโหลดภาพหน้าจอ Quote จากแอป Streaming")
-    st.caption("รองรับหุ้นทุกตัวในตลาด (SET / mai) พร้อมติดป้ายประเภทหุ้น และคำนวณ Gap แนวต้านอัตโนมัติ")
 
-    uploaded_file = st.file_uploader("เลือกรูปแคปหน้าจอหุ้น (JPG/PNG)", type=["jpg", "jpeg", "png"])
-    if uploaded_file is not None:
-        img = Image.open(uploaded_file)
-        st.image(img, caption="ภาพที่คุณอัปโหลด", width=260)
-
-        if st.button("🤖 ให้ AI วิเคราะห์และคำนวณจุดขาย", type="primary", use_container_width=True):
-            if not api_keys_list:
-                st.error("⚠️ กรุณาใส่ Gemini API Key ในเมนูตั้งค่าด้านซ้ายก่อนนะครับ")
-            else:
-                with st.spinner("กำลังอ่านตัวเลขจากภาพและวิเคราะห์..."):
-                    try:
-                        parsed, used_idx = extract_streaming_data(img, api_keys_list)
-                        st.caption(f"✅ วิเคราะห์สำเร็จด้วย API Key ลำดับที่ {used_idx}")
-                        if not parsed or "symbol" not in parsed:
-                            st.error("ไม่สามารถอ่านข้อมูลจากภาพได้ กรุณาใช้ภาพหน้าจอแท็บ Quote แบบเต็มหน้า")
-                        else:
-                            sym = str(parsed["symbol"]).upper().strip()
-                            price = float(parsed["price"])
-                            high = float(parsed["high"])
-                            low = float(parsed["low"])
-                            avg_p = float(parsed["average"])
-                            chg_pct = float(parsed.get("change_pct", 0.0))
-                            vol = float(parsed["volume"])
-                            val_mb = float(parsed["value_k"]) / 1000.0
-                            total_bid = sum(float(x) for x in parsed.get("bid_volumes", []))
-                            total_offer = sum(float(x) for x in parsed.get("offer_volumes", []))
-                            bid_offer_ratio = (total_bid / total_offer) if total_offer > 0 else 1.0
-
-                            df = yf.download(f"{sym}.BK", period="6mo", progress=False)
-                            if isinstance(df.columns, pd.MultiIndex):
-                                df.columns = df.columns.get_level_values(0)
-                            df = calculate_indicators(df.dropna())
-                            last_row = df.iloc[-1]
-                            high20 = float(df['High'].tail(20).max())
-                            avg_vol10 = float(df['Volume'].tail(10).mean())
-                            ema20 = float(last_row['EMA20'])
-                            ema50 = float(last_row['EMA50'])
-                            atr = float(last_row['ATR14']) if pd.notna(last_row['ATR14']) else 0.0
-
-                            plan = calc_trade_plan(price, low, atr, tp1_setting, tp2_setting, sl_setting)
-                            r1, r2 = find_resistances(df, price)
-                            rvol = vol / avg_vol10 if avg_vol10 > 0 else 0
-                            cat_badge = get_stock_category(sym, price, rvol, val_mb, chg_pct, high, low)
-
-                            score = 0
-                            details = []
-
-                            rng = high - low
-                            close_pos = (price - low) / rng if rng > 0 else 0
-                            if close_pos >= 0.85:
-                                score += 20; details.append(("✅ ปิดใกล้จุดสูงสุดของวัน", f"โซน {close_pos*100:.0f}% ของแท่ง (+20)"))
-                            elif close_pos >= 0.70:
-                                score += 12; details.append(("🟡 ปิดค่อนข้างดี", f"โซน {close_pos*100:.0f}% ของแท่ง (+12)"))
-                            else:
-                                details.append(("❌ ปิดไม่สวย", f"โซน {close_pos*100:.0f}% ของแท่ง (+0)"))
-
-                            if price > avg_p:
-                                diff_avg = ((price - avg_p) / avg_p) * 100
-                                score += 20; details.append(("✅ ยืนเหนือต้นทุนเฉลี่ยวันนี้ (Average)", f"{price:.2f} > {avg_p:.2f} (+{diff_avg:.2f}%) (+20)"))
-                            else:
-                                details.append(("❌ หลุดต้นทุนเฉลี่ยวันนี้", f"{price:.2f} < {avg_p:.2f} (+0)"))
-
-                            if rvol >= 1.5:
-                                score += 15; details.append(("✅ วอลุ่มเข้าจริง (Real-Time)", f"{rvol:.1f}x ของค่าเฉลี่ย 10 วัน (+15)"))
-                            elif rvol >= 1.0:
-                                score += 8; details.append(("🟡 วอลุ่มปกติ", f"{rvol:.1f}x ของค่าเฉลี่ย 10 วัน (+8)"))
-                            else:
-                                details.append(("❌ วอลุ่มบางกว่าปกติ", f"{rvol:.1f}x ของค่าเฉลี่ย 10 วัน (+0)"))
 
 
 # ==================== แท็บที่ 2: ยืนยันจากรูป Streaming (รองรับหลายรูปพร้อมกัน) ====================
