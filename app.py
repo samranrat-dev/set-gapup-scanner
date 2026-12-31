@@ -99,30 +99,34 @@ def get_stock_category(symbol: str, price: float, rvol: float, value_mb: float, 
         return f"{cat} | ⚠️ เสี่ยงหุ้นซิ่ง/ปั่น"
     return cat
 def get_data_freshness_badge(date_str: str):
-    """เทียบกับวันทำการล่าสุดของตลาด (จันทร์-ศุกร์) เพื่อไม่ให้วันเสาร์-อาทิตย์ขึ้นเตือนสีแดง"""
+def get_data_freshness_badge(date_str: str):
+    """เทียบกับวันทำการล่าสุด โดยคำนึงถึงเสาร์-อาทิตย์ และเวลาตลาดยังไม่เปิด"""
     if not date_str:
         return "warning", "⚠️ ไม่ทราบวันที่ข้อมูล"
     try:
-        # เวลาปัจจุบันประเทศไทย (UTC+7)
-        today_th = (datetime.utcnow() + timedelta(hours=7)).date()
+        now_th = datetime.utcnow() + timedelta(hours=7)
+        today_th = now_th.date()
         data_date = datetime.strptime(date_str[:10], "%Y-%m-%d").date()
 
-        # หา "วันทำการล่าสุด" ที่ตลาดควรมีข้อมูล
+        # หา "วันทำการล่าสุด" ที่ควรมีราคาปิดแล้ว
         latest_trading_day = today_th
+        # ถ้ายังไม่ถึง 10:00 น. ตลาดยังไม่เปิด ให้เทียบกับเมื่อวาน
+        if now_th.hour < 10:
+            latest_trading_day -= timedelta(days=1)
+
         if latest_trading_day.weekday() == 5:      # วันเสาร์ -> ถอยไปวันศุกร์
             latest_trading_day -= timedelta(days=1)
         elif latest_trading_day.weekday() == 6:    # วันอาทิตย์ -> ถอยไปวันศุกร์
             latest_trading_day -= timedelta(days=2)
 
-        # ถ้าข้อมูลตรงกับวันทำการล่าสุดแล้ว (รวมถึงเสาร์-อาทิตย์ที่ดูข้อมูลวันศุกร์)
         if data_date >= latest_trading_day:
             return "success", f"🟢 **ข้อมูลล่าสุด** (`{data_date}`)"
 
-        # นับจำนวนวันทำการที่หายไป (ไม่นับเสาร์-อาทิตย์)
+        # นับจำนวนวันทำการที่หายไป
         missing_bdays = 0
         cur = data_date + timedelta(days=1)
         while cur <= latest_trading_day:
-            if cur.weekday() < 5:  # นับเฉพาะจันทร์(0)-ศุกร์(4)
+            if cur.weekday() < 5:
                 missing_bdays += 1
             cur += timedelta(days=1)
 
