@@ -737,27 +737,7 @@ elif active_tab == TAB_OPTIONS[1]:
 
                         rng = high - low
                         close_pos = (price - low) / rng if rng > 0 else 0
-                        if close_pos >= 0.85:
-                            score += 20; details.append(("✅ ปิดใกล้จุดสูงสุดของวัน", f"โซน {close_pos*100:.0f}% ของแท่ง (+20)"))
-                        elif close_pos >= 0.70:
-                            score += 12; details.append(("🟡 ปิดค่อนข้างดี", f"โซน {close_pos*100:.0f}% ของแท่ง (+12)"))
-                        else:
-                            details.append(("❌ ปิดไม่สวย", f"โซน {close_pos*100:.0f}% ของแท่ง (+0)"))
-
-                        if price > avg_p:
-                            diff_avg = ((price - avg_p) / avg_p) * 100
-                            score += 20; details.append(("✅ ยืนเหนือต้นทุนเฉลี่ยวันนี้ (Average)", f"{price:.2f} > {avg_p:.2f} (+{diff_avg:.2f}%) (+20)"))
-                        else:
-                            details.append(("❌ หลุดต้นทุนเฉลี่ยวันนี้", f"{price:.2f} < {avg_p:.2f} (+0)"))
-
-                        if rvol >= 1.5:
-                            score += 15; details.append(("✅ วอลุ่มเข้าจริง (Real-Time)", f"{rvol:.1f}x ของค่าเฉลี่ย 10 วัน (+15)"))
-                        elif rvol >= 1.0:
-                            score += 8; details.append(("🟡 วอลุ่มปกติ", f"{rvol:.1f}x ของค่าเฉลี่ย 10 วัน (+8)"))
-                        else:
-                            details.append(("❌ วอลุ่มบางกว่าปกติ", f"{rvol:.1f}x ของค่าเฉลี่ย 10 วัน (+0)"))
-
-                        if 0.5 <= chg_pct <= 6.5:
+                        
 
 
 # ==================== แท็บที่ 2: ยืนยันจากรูป Streaming (รองรับหลายรูปพร้อมกัน) ====================
