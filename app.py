@@ -98,7 +98,7 @@ def get_stock_category(symbol: str, price: float, rvol: float, value_mb: float, 
     if is_speculative:
         return f"{cat} | ⚠️ เสี่ยงหุ้นซิ่ง/ปั่น"
     return cat
-def get_data_freshness_badge(date_str: str):
+
 def get_data_freshness_badge(date_str: str):
     """เทียบกับวันทำการล่าสุด โดยคำนึงถึงเสาร์-อาทิตย์ และเวลาตลาดยังไม่เปิด"""
     if not date_str:
