@@ -767,79 +767,208 @@ elif active_tab == TAB_OPTIONS[1]:
                             elif bid_offer_ratio >= 0.7:
                                 score += 6
                                 details.append(("🟡 Bid/Offer สูสีกัน", f"Bid/Offer = {bid_offer_ratio:.2f}x (+6)"))
-                            elif bid_offer_ratio >= 0.3:
-                                score += 2
-                                details.append(("⚠️ Offer ค่อนข้างหนา", f"Bid {total_bid:,.0f} vs Offer {total_offer:,.0f} ({bid_offer_ratio:.2f}x) (+2)"))
-                            else:
-                                details.append(("🔴 Offer หนาผิดปกติ (ระวังโดนขวาง/ทุบ)", f"Bid {total_bid:,.0f} vs Offer {total_offer:,.0f} ({bid_offer_ratio:.2f}x) (+0)"))
-                                red_flags.append(f"**Offer หนาเกินไป ({bid_offer_ratio:.2f}x):** ฝั่งขายกดหนากว่าฝั่งซื้อมาก ต้องดูให้แน่ใจว่ามีแรงกวาดผ่านได้จริง")
+# ==================== แท็บที่ 2: ยืนยันจากรูป Streaming (รองรับหลายรูปพร้อมกัน) ====================
+elif active_tab == TAB_OPTIONS[1]:
+    st.subheader("📸 อัปโหลดภาพหน้าจอ Quote จากแอป Streaming")
+    st.caption("กดอัปโหลดครั้งเดียว **เลือกได้หลายรูปพร้อมกัน (เช่น 2–3 รูป)** เพื่อวิเคราะห์และเทียบคะแนนทีเดียว")
 
-                            if plan['rr'] < 1.0:
-                                red_flags.append(f"**R:R ต่ำกว่า 1 ({plan['rr']:.2f}):** เป้า TP1 เสี่ยงมากกว่ากำไร แนะนำข้ามหรือเน้นลุ้นเป้า R1 แทน")
+    uploaded_files = st.file_uploader(
+        "เลือกรูปแคปหน้าจอหุ้น (JPG/PNG — เลือกได้หลายไฟล์)",
+        type=["jpg", "jpeg", "png"],
+        accept_multiple_files=True
+    )
 
-                            st.divider()
-                            if red_flags and score >= 70:
-                                verdict = "⚠️ ระวัง! ทรงสวยแต่ติดธงแดง (ควรรอจังหวะ/ลดขนาดไม้)"
-                            elif score >= 80:
-                                verdict = "🔥 น่าซื้อ ATC (โอกาสเปิดโดดสูง)"
-                            elif score >= 65:
-                                verdict = "🟡 กลางๆ / แบ่งไม้เล็กหรือรอยืนยัน"
-                            else:
-                                verdict = "🛑 ไม่ควรห่อข้าม (ความเสี่ยงสูง)"
+    if uploaded_files:
+        # แสดงตัวอย่างรูปที่อัปโหลดแบบเรียงแถว
+        cols = st.columns(min(len(uploaded_files), 3))
+        for idx, f in enumerate(uploaded_files):
+            with cols[idx % 3]:
+                st.image(Image.open(f), caption=f"รูปที่ {idx + 1}", use_container_width=True)
 
-                            st.subheader(f"ผลยืนยันหุ้น: {sym} ({cat_badge}) — {score}/100 คะแนน")
-                            if red_flags:
-                                st.error("🚨 **สัญญาณเตือนก่อนตัดสินใจ:**  \n" + "  \n".join([f"• {flag}" for flag in red_flags]))
-                            st.info(f"**คำแนะนำ:** {verdict}")
+        if st.button(f"🤖 ให้ AI วิเคราะห์ทั้ง {len(uploaded_files)} รูปทีเดียว", type="primary", use_container_width=True):
+            if not api_keys_list:
+                st.error("⚠️ กรุณาใส่ Gemini API Key ในเมนูตั้งค่าด้านซ้ายก่อนนะครับ")
+            else:
+                batch_results = []
+                progress = st.progress(0, text="กำลังเริ่มวิเคราะห์รูปภาพ...")
 
-                            with st.container(border=True):
-                                st.markdown(
-                                    f"### 🎯 แผนขาย **{sym}** (เข้า `{price:.2f} ฿` / `{chg_pct:+.2f}%`)  \n"
-                                    f"🟢 **TP1:** `{plan['tp1']:.2f} ฿ ({plan['gain1_pct']:+.2f}%)` &nbsp;|&nbsp; "
-                                    f"🚀 **TP2:** `{plan['tp2']:.2f} ฿ ({plan['gain2_pct']:+.2f}%)`  \n"
-                                    f"🔴 **SL:** `{plan['sl']:.2f} ฿ ({plan['loss_pct']:+.2f}%)` &nbsp;|&nbsp; "
-                                    f"⚖️ **R:R:** {format_rr(plan['rr'])}"
-                                )
+                for i, uploaded_file in enumerate(uploaded_files):
+                    progress.progress((i + 1) / len(uploaded_files), text=f"กำลังวิเคราะห์รูปที่ {i + 1}/{len(uploaded_files)}...")
+                    try:
+                        img = Image.open(uploaded_file)
+                        parsed, used_idx = extract_streaming_data(img, api_keys_list)
+                        if not parsed or "symbol" not in parsed:
+                            st.error(f"❌ รูปที่ {i + 1}: ไม่สามารถอ่านข้อมูลได้ กรุณาใช้ภาพแท็บ Quote แบบเต็มหน้า")
+                            continue
 
-                                if r1:
-                                    r1_diff = r1 - price
-                                    r1_pct = (r1_diff / price) * 100
-                                    r1_days_str = f", คาด **~{r1_diff / atr:.1f} วัน**" if atr > 0 else ""
+                        sym = str(parsed["symbol"]).upper().strip()
+                        price = float(parsed["price"])
+                        high = float(parsed["high"])
+                        low = float(parsed["low"])
+                        avg_p = float(parsed["average"])
+                        chg_pct = float(parsed.get("change_pct", 0.0))
+                        vol = float(parsed["volume"])
+                        val_mb = float(parsed["value_k"]) / 1000.0
+                        total_bid = sum(float(x) for x in parsed.get("bid_volumes", []))
+                        total_offer = sum(float(x) for x in parsed.get("offer_volumes", []))
+                        bid_offer_ratio = (total_bid / total_offer) if total_offer > 0 else 1.0
 
-                                    sell_r1 = round(r1 - get_tick_size(r1), 2)
-                                    sell_diff = sell_r1 - price
-                                    sell_pct = (sell_diff / price) * 100
+                        df = yf.download(f"{sym}.BK", period="6mo", progress=False)
+                        if isinstance(df.columns, pd.MultiIndex):
+                            df.columns = df.columns.get_level_values(0)
+                        df = calculate_indicators(df.dropna())
+                        last_row = df.iloc[-1]
+                        high20 = float(df['High'].tail(20).max())
+                        avg_vol10 = float(df['Volume'].tail(10).mean())
+                        ema20 = float(last_row['EMA20'])
+                        ema50 = float(last_row['EMA50'])
+                        atr = float(last_row['ATR14']) if pd.notna(last_row['ATR14']) else 0.0
 
-                                    r_text = (
-                                        f"🧱 **แนวต้านบนกราฟ:**  \n"
-                                        f"**R1 = {r1:.2f} ฿** (ห่าง **+{r1_diff:.2f} ฿** / **+{r1_pct:.2f}%**{r1_days_str})  \n"
-                                        f"🎯 **แนะนำตั้งขาย (R1 - 1 ช่อง):** **`{sell_r1:.2f} ฿`** (กำไร **`{sell_diff:+.2f} ฿`** / **`{sell_pct:+.2f}%`**)"
-                                    )
-                                    if r2:
-                                        r2_diff = r2 - price
-                                        r2_pct = (r2_diff / price) * 100
-                                        r2_days_str = f", คาด **~{r2_diff / atr:.1f} วัน**" if atr > 0 else ""
-                                        sell_r2 = round(r2 - get_tick_size(r2), 2)
-                                        sell_r2_pct = ((sell_r2 - price) / price) * 100
-                                        r_text += (
-                                            f"  \n**R2 = {r2:.2f} ฿** (ห่าง **+{r2_diff:.2f} ฿** / **+{r2_pct:.2f}%**{r2_days_str})  \n"
-                                            f"🎯 **ขายดัก R2 (-1 ช่อง):** **`{sell_r2:.2f} ฿`** (กำไร **`{sell_r2_pct:+.2f}%`**)"
-                                        )
-                                    st.info(r_text)
-                                else:
-                                    st.success("🚀 **Blue Sky:** เบรกสูงสุดในรอบ 6 เดือน ไม่มีแนวต้านเดิมขวางทาง!")
+                        plan = calc_trade_plan(price, low, atr, tp1_setting, tp2_setting, sl_setting)
+                        r1, r2 = find_resistances(df, price)
+                        rvol = vol / avg_vol10 if avg_vol10 > 0 else 0
+                        cat_badge = get_stock_category(sym, price, rvol, val_mb, chg_pct, high, low)
 
-                            st.markdown(
-                                f"**ราคา:** `{price:.2f} ฿ ({chg_pct:+.2f}%)` &nbsp;|&nbsp; "
-                                f"**มูลค่า:** `{val_mb:.1f} ลบ.`  \n"
-                                f"**Bid 5 ช่อง:** `{total_bid:,.0f}` &nbsp;|&nbsp; "
-                                f"**Offer 5 ช่อง:** `{total_offer:,.0f}`"
+                        score = 0
+                        details = []
+
+                        rng = high - low
+                        close_pos = (price - low) / rng if rng > 0 else 0
+                        if close_pos >= 0.85:
+                            score += 20; details.append(("✅ ปิดใกล้จุดสูงสุดของวัน", f"โซน {close_pos*100:.0f}% ของแท่ง (+20)"))
+                        elif close_pos >= 0.70:
+                            score += 12; details.append(("🟡 ปิดค่อนข้างดี", f"โซน {close_pos*100:.0f}% ของแท่ง (+12)"))
+                        else:
+                            details.append(("❌ ปิดไม่สวย", f"โซน {close_pos*100:.0f}% ของแท่ง (+0)"))
+
+                        if price > avg_p:
+                            diff_avg = ((price - avg_p) / avg_p) * 100
+                            score += 20; details.append(("✅ ยืนเหนือต้นทุนเฉลี่ยวันนี้ (Average)", f"{price:.2f} > {avg_p:.2f} (+{diff_avg:.2f}%) (+20)"))
+                        else:
+                            details.append(("❌ หลุดต้นทุนเฉลี่ยวันนี้", f"{price:.2f} < {avg_p:.2f} (+0)"))
+
+                        if rvol >= 1.5:
+                            score += 15; details.append(("✅ วอลุ่มเข้าจริง (Real-Time)", f"{rvol:.1f}x ของค่าเฉลี่ย 10 วัน (+15)"))
+                        elif rvol >= 1.0:
+                            score += 8; details.append(("🟡 วอลุ่มปกติ", f"{rvol:.1f}x ของค่าเฉลี่ย 10 วัน (+8)"))
+                        else:
+                            details.append(("❌ วอลุ่มบางกว่าปกติ", f"{rvol:.1f}x ของค่าเฉลี่ย 10 วัน (+0)"))
+
+                        if 0.5 <= chg_pct <= 6.5:
+                            score += 10; details.append(("✅ %Change อยู่ในโซนปลอดภัย", f"{chg_pct:+.2f}% (ไม่บวกแรงเกินไป) (+10)"))
+                        elif chg_pct > 6.5:
+                            score += 3; details.append(("⚠️ บวกแรงไปแล้วในวันเดียว", f"{chg_pct:+.2f}% (เสี่ยงเปิดแล้วโดนขาย) (+3)"))
+                        else:
+                            details.append(("🟡 ยังไม่ค่อยมีแรงส่ง", f"{chg_pct:+.2f}% (+0)"))
+
+                        if price >= high20 * 0.99:
+                            score += 15; details.append(("✅ เบรก/จ่อเบรก High 20 วัน", f"{price:.2f} vs แนวต้าน {high20:.2f} (+15)"))
+                        else:
+                            details.append(("🟡 ยังไม่ผ่านแนวต้าน 20 วัน", f"แนวต้าน {high20:.2f} (+0)"))
+
+                        if price > ema20 > ema50:
+                            score += 10; details.append(("✅ เทรนด์หลักเป็นขาขึ้น", f"EMA20={ema20:.2f} > EMA50={ema50:.2f} (+10)"))
+                        elif price > ema20:
+                            score += 6; details.append(("🟡 ยืนเหนือ EMA20 ได้", f"EMA20={ema20:.2f} (+6)"))
+                        else:
+                            details.append(("❌ อยู่ใต้ EMA20", f"EMA20={ema20:.2f} (+0)"))
+
+                        red_flags = []
+                        if bid_offer_ratio >= 1.1:
+                            score += 10
+                            details.append(("✅ ฝั่ง Bid หนุนดี", f"Bid/Offer = {bid_offer_ratio:.2f}x (+10)"))
+                        elif bid_offer_ratio >= 0.7:
+                            score += 6
+                            details.append(("🟡 Bid/Offer สูสีกัน", f"Bid/Offer = {bid_offer_ratio:.2f}x (+6)"))
+                        elif bid_offer_ratio >= 0.3:
+                            score += 2
+                            details.append(("⚠️ Offer ค่อนข้างหนา", f"Bid {total_bid:,.0f} vs Offer {total_offer:,.0f} ({bid_offer_ratio:.2f}x) (+2)"))
+                        else:
+                            details.append(("🔴 Offer หนาผิดปกติ (ระวังโดนขวาง/ทุบ)", f"Bid {total_bid:,.0f} vs Offer {total_offer:,.0f} ({bid_offer_ratio:.2f}x) (+0)"))
+                            red_flags.append(f"**Offer หนาเกินไป ({bid_offer_ratio:.2f}x):** ฝั่งขายกดหนากว่าฝั่งซื้อมาก ต้องดูให้แน่ใจว่ามีแรงกวาดผ่านได้จริง")
+
+                        if plan['rr'] < 1.0:
+                            red_flags.append(f"**R:R ต่ำกว่า 1 ({plan['rr']:.2f}):** เป้า TP1 เสี่ยงมากกว่ากำไร แนะนำข้ามหรือเน้นลุ้นเป้า R1 แทน")
+
+                        if red_flags and score >= 70:
+                            verdict = "⚠️ ระวัง! ทรงสวยแต่ติดธงแดง (ควรรอจังหวะ/ลดขนาดไม้)"
+                        elif score >= 80:
+                            verdict = "🔥 น่าซื้อ ATC (โอกาสเปิดโดดสูง)"
+                        elif score >= 65:
+                            verdict = "🟡 กลางๆ / แบ่งไม้เล็กหรือรอยืนยัน"
+                        else:
+                            verdict = "🛑 ไม่ควรห่อข้าม (ความเสี่ยงสูง)"
+
+                        batch_results.append({
+                            "sym": sym, "cat_badge": cat_badge, "score": score,
+                            "used_idx": used_idx, "verdict": verdict, "red_flags": red_flags,
+                            "price": price, "chg_pct": chg_pct, "val_mb": val_mb,
+                            "total_bid": total_bid, "total_offer": total_offer,
+                            "plan": plan, "r1": r1, "r2": r2, "atr": atr, "details": details
+                        })
+                    except Exception as e:
+                        st.error(f"❌ รูปที่ {i + 1} เกิดข้อผิดพลาด: {e}")
+
+                progress.empty()
+
+                # เรียงลำดับตามคะแนนมากไปน้อย เพื่อให้เทียบตัดสินใจง่ายที่สุด
+                batch_results.sort(key=lambda x: (len(x["red_flags"]) == 0, x["score"]), reverse=True)
+
+                for res in batch_results:
+                    st.divider()
+                    st.subheader(f"ผลยืนยันหุ้น: {res['sym']} ({res['cat_badge']}) — {res['score']}/100 คะแนน")
+                    st.caption(f"✅ วิเคราะห์สำเร็จด้วย API Key ลำดับที่ {res['used_idx']}")
+                    if res["red_flags"]:
+                        st.error("🚨 **สัญญาณเตือนก่อนตัดสินใจ:**  \n" + "  \n".join([f"• {flag}" for flag in res["red_flags"]]))
+                    st.info(f"**คำแนะนำ:** {res['verdict']}")
+
+                    pl = res["plan"]
+                    with st.container(border=True):
+                        st.markdown(
+                            f"### 🎯 แผนขาย **{res['sym']}** (เข้า `{res['price']:.2f} ฿` / `{res['chg_pct']:+.2f}%`)  \n"
+                            f"🟢 **TP1:** `{pl['tp1']:.2f} ฿ ({pl['gain1_pct']:+.2f}%)` &nbsp;|&nbsp; "
+                            f"🚀 **TP2:** `{pl['tp2']:.2f} ฿ ({pl['gain2_pct']:+.2f}%)`  \n"
+                            f"🔴 **SL:** `{pl['sl']:.2f} ฿ ({pl['loss_pct']:+.2f}%)` &nbsp;|&nbsp; "
+                            f"⚖️ **R:R:** {format_rr(pl['rr'])}"
+                        )
+
+                        if res["r1"]:
+                            r1_diff = res["r1"] - res["price"]
+                            r1_pct = (r1_diff / res["price"]) * 100
+                            r1_days_str = f", คาด **~{r1_diff / res['atr']:.1f} วัน**" if res["atr"] > 0 else ""
+                            sell_r1 = round(res["r1"] - get_tick_size(res["r1"]), 2)
+                            sell_diff = sell_r1 - res["price"]
+                            sell_pct = (sell_diff / res["price"]) * 100
+
+                            r_text = (
+                                f"🧱 **แนวต้านบนกราฟ:**  \n"
+                                f"**R1 = {res['r1']:.2f} ฿** (ห่าง **+{r1_diff:.2f} ฿** / **+{r1_pct:.2f}%**{r1_days_str})  \n"
+                                f"🎯 **แนะนำตั้งขาย (R1 - 1 ช่อง):** **`{sell_r1:.2f} ฿`** (กำไร **`{sell_diff:+.2f} ฿`** / **`{sell_pct:+.2f}%`**)"
                             )
+                            if res["r2"]:
+                                r2_diff = res["r2"] - res["price"]
+                                r2_pct = (r2_diff / res["price"]) * 100
+                                r2_days_str = f", คาด **~{r2_diff / res['atr']:.1f} วัน**" if res["atr"] > 0 else ""
+                                sell_r2 = round(res["r2"] - get_tick_size(res["r2"]), 2)
+                                sell_r2_pct = ((sell_r2 - res["price"]) / res["price"]) * 100
+                                r_text += (
+                                    f"  \n**R2 = {res['r2']:.2f} ฿** (ห่าง **+{r2_diff:.2f} ฿** / **+{r2_pct:.2f}%**{r2_days_str})  \n"
+                                    f"🎯 **ขายดัก R2 (-1 ช่อง):** **`{sell_r2:.2f} ฿`** (กำไร **`{sell_r2_pct:+.2f}%`**)"
+                                )
+                            st.info(r_text)
+                        else:
+                            st.success("🚀 **Blue Sky:** เบรกสูงสุดในรอบ 6 เดือน ไม่มีแนวต้านเดิมขวางทาง!")
 
-                            st.write("**รายละเอียดการตรวจสอบทีละข้อ:**")
-                            for title, desc in details:
-                                st.write(f"- {title} : {desc}")
+                    st.markdown(
+                        f"**ราคา:** `{res['price']:.2f} ฿ ({res['chg_pct']:+.2f}%)` &nbsp;|&nbsp; "
+                        f"**มูลค่า:** `{res['val_mb']:.1f} ลบ.`  \n"
+                        f"**Bid 5 ช่อง:** `{res['total_bid']:,.0f}` &nbsp;|&nbsp; "
+                        f"**Offer 5 ช่อง:** `{res['total_offer']:,.0f}`"
+                    )
 
+                    with st.expander(f"ดูรายละเอียดการตรวจสอบทีละข้อ ({res['sym']})"):
+                        for title, desc in res["details"]:
+                            st.write(f"- {title} : {desc}")
                     except Exception as e:
                         st.error(f"เกิดข้อผิดพลาด: {e}")
 
