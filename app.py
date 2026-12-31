@@ -20,17 +20,14 @@ st.set_page_config(
 # --- CSS สำหรับจัดปุ่มแท็บ 2x2 บนมือถือ ---
 st.markdown("""
 <style>
-/* ซ่อนหัวข้อ 'เลือกหน้าจอ' */
 div[data-testid="stRadio"] > label {
     display: none !important;
 }
-/* จัดปุ่ม 4 แท็บเป็น 2x2 */
 div[data-testid="stRadio"] div[role="radiogroup"] {
     display: grid !important;
     grid-template-columns: 1fr 1fr !important;
     gap: 8px !important;
 }
-/* ตกแต่งกรอบปุ่ม */
 div[data-testid="stRadio"] div[role="radiogroup"] label {
     display: flex !important;
     justify-content: center !important;
@@ -46,11 +43,9 @@ div[data-testid="stRadio"] div[role="radiogroup"] label {
     cursor: pointer !important;
     width: 100% !important;
 }
-/* ซ่อนเฉพาะจุดวงกลมหน้าปุ่ม */
 div[data-testid="stRadio"] div[role="radiogroup"] label > div:first-child {
     display: none !important;
 }
-/* สีปุ่มที่กำลังเลือกอยู่ */
 div[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) {
     background-color: #ff4b4b !important;
     color: white !important;
@@ -108,21 +103,18 @@ def get_data_freshness_badge(date_str: str):
         today_th = now_th.date()
         data_date = datetime.strptime(date_str[:10], "%Y-%m-%d").date()
 
-        # หา "วันทำการล่าสุด" ที่ควรมีราคาปิดแล้ว
         latest_trading_day = today_th
-        # ถ้ายังไม่ถึง 10:00 น. ตลาดยังไม่เปิด ให้เทียบกับเมื่อวาน
         if now_th.hour < 10:
             latest_trading_day -= timedelta(days=1)
 
-        if latest_trading_day.weekday() == 5:      # วันเสาร์ -> ถอยไปวันศุกร์
+        if latest_trading_day.weekday() == 5:
             latest_trading_day -= timedelta(days=1)
-        elif latest_trading_day.weekday() == 6:    # วันอาทิตย์ -> ถอยไปวันศุกร์
+        elif latest_trading_day.weekday() == 6:
             latest_trading_day -= timedelta(days=2)
 
         if data_date >= latest_trading_day:
             return "success", f"🟢 **ข้อมูลล่าสุด** (`{data_date}`)"
 
-        # นับจำนวนวันทำการที่หายไป
         missing_bdays = 0
         cur = data_date + timedelta(days=1)
         while cur <= latest_trading_day:
@@ -136,9 +128,18 @@ def get_data_freshness_badge(date_str: str):
             return "error", f"🔴 **ข้อมูลเก่า: ช้าไป {missing_bdays} วันทำการ** (`{data_date}`) — ระวังข้อมูลไม่เป็นปัจจุบัน!"
     except Exception:
         return "info", f"ℹ️ ข้อมูลวันที่ `{date_str}`"
+
+def format_rr(rr_val: float) -> str:
+    """คืนค่าข้อความ R:R พร้อมสีและเกณฑ์กำกับต่อท้าย"""
+    if rr_val >= 1.5:
+        return f":green[**1 : {rr_val:.2f}** (≥1.5 คุ้มมาก)]"
+    elif rr_val >= 1.0:
+        return f":orange[**1 : {rr_val:.2f}** (1.0–1.49 พอใช้)]"
+    else:
+        return f":red[**1 : {rr_val:.2f}** (<1.0 ไม่คุ้ม)]"
+
 @st.cache_data(ttl=600)
 def get_set_index_status():
-    # ลองดึงสดก่อน
     for sym in ["^SET.BK", "TDEX.BK"]:
         try:
             df = yf.Ticker(sym).history(period="10d")
@@ -157,7 +158,6 @@ def get_set_index_status():
         except Exception:
             continue
 
-    # ถ้าดึงสดไม่ได้ ค่อยดึงจากไฟล์แคช
     cache_path = "data_cache/set_status.json"
     if os.path.exists(cache_path):
         try:
@@ -289,7 +289,7 @@ with st.sidebar:
             "SET100 + mai (ทั้งหมด ~140 ตัว)",
             "กำหนดเอง (Watchlist ส่วนตัว)"
         ],
-        index=3
+        index=0
     )
     is_custom_mode = scan_group.startswith("กำหนดเอง")
 
@@ -362,7 +362,6 @@ with st.sidebar:
 st.markdown("<h4 style='margin-top:0; margin-bottom:0.4rem; white-space:nowrap;'>🚀 SET Gap-Up Scanner Pro</h4>", unsafe_allow_html=True)
 set_val, set_chg, set_chg_pct, set_label = get_set_index_status()
 if set_val is not None:
-    # ดึงวันที่ (YYYY-MM-DD) ออกจาก set_label เพื่อส่งไปเช็กความสดของข้อมูล
     date_match = re.search(r"\d{4}-\d{2}-\d{2}", set_label)
     freshness_tag = ""
     if date_match:
@@ -377,7 +376,8 @@ if set_val is not None:
         st.success(f"🟢 **สภาวะตลาดรวม ({set_label}):** {set_val:,.2f} ({set_chg:+.2f} / {set_chg_pct:+.2f}%) — ตลาดเอื้อต่อการเทรดเปิดโดด{freshness_tag}")
 else:
     st.info("ℹ️ ไม่สามารถดึงข้อมูลดัชนีตลาดรวมได้ชั่วคราว (ยังกดสแกนหุ้นได้ตามปกติครับ)")
-# --- แถบเมนู 4 แท็บ แบ่งเป็น 2 บรรทัด (2x2 ไม่ต้องเลื่อนซ้ายขวา) ---
+
+# --- แถบเมนู 4 แท็บ แบ่งเป็น 2x2 ---
 TAB_OPTIONS = [
     "🔍 1. Gap-Up (1 วัน)",
     "📸 2. ยืนยันด้วยภาพ",
@@ -411,7 +411,6 @@ if active_tab == TAB_OPTIONS[0]:
             cache_pkl = "data_cache/stocks_data.pkl"
             meta_path = "data_cache/meta.json"
 
-            # 1. ลองโหลดสดจาก Yahoo Finance ก่อน
             end_date = datetime.now() + timedelta(days=1)
             start_date = end_date - timedelta(days=180)
             data = yf.download(
@@ -423,7 +422,6 @@ if active_tab == TAB_OPTIONS[0]:
                 progress=False
             )
 
-            # 2. เช็กเทียบวันที่กับไฟล์แคช (ถ้ามี)
             use_cache = False
             if (not is_custom_mode) and os.path.exists(cache_pkl):
                 try:
@@ -447,7 +445,6 @@ if active_tab == TAB_OPTIONS[0]:
             else:
                 st.caption("🌐 ใช้ข้อมูลสดจาก Yahoo Finance")
 
-            # แสดงวันที่ของข้อมูลล่าสุดที่ใช้คำนวณ
             latest_data_date = ""
             for i, sym in enumerate(selected_universe):
                 progress.progress((i + 1) / len(selected_universe), text=f"วิเคราะห์ {sym.replace('.BK', '')}")
@@ -607,7 +604,6 @@ if active_tab == TAB_OPTIONS[0]:
                 reverse=True
             )[:max_picks]
 
-    gapup_data = st.session_state.get("gapup_results", None)
     saved_date = st.session_state.get("latest_data_date", "")
     if saved_date:
         level, badge_text = get_data_freshness_badge(saved_date)
@@ -619,6 +615,8 @@ if active_tab == TAB_OPTIONS[0]:
             st.error(badge_text)
         else:
             st.info(badge_text)
+
+    gapup_data = st.session_state.get("gapup_results", None)
     if gapup_data is not None:
         if not gapup_data:
             st.warning(f"🛑 ไม่มีหุ้นผ่านเกณฑ์ {min_score} คะแนน (ช่วง +{min_chg_pct:.1f}% ถึง +{max_chg_pct:.1f}%)")
@@ -638,7 +636,7 @@ if active_tab == TAB_OPTIONS[0]:
                         f"🟢 **TP1:** `{pl['tp1']:.2f} ฿ ({pl['gain1_pct']:+.2f}%)` &nbsp;|&nbsp; "
                         f"🚀 **TP2:** `{pl['tp2']:.2f} ฿ ({pl['gain2_pct']:+.2f}%)`  \n"
                         f"🔴 **SL:** `{pl['sl']:.2f} ฿ ({pl['loss_pct']:+.2f}%)` &nbsp;|&nbsp; "
-                        f"⚖️ **R:R:** `1 : {pl['rr']:.2f}`"
+                        f"⚖️ **R:R:** {format_rr(pl['rr'])}"
                     )
 
                     if r["R1"]:
@@ -762,16 +760,36 @@ elif active_tab == TAB_OPTIONS[1]:
                             else:
                                 details.append(("❌ อยู่ใต้ EMA20", f"EMA20={ema20:.2f} (+0)"))
 
+                            red_flags = []
                             if bid_offer_ratio >= 1.1:
-                                score += 10; details.append(("✅ ฝั่ง Bid หนุนดี", f"Bid/Offer = {bid_offer_ratio:.2f}x (+10)"))
+                                score += 10
+                                details.append(("✅ ฝั่ง Bid หนุนดี", f"Bid/Offer = {bid_offer_ratio:.2f}x (+10)"))
                             elif bid_offer_ratio >= 0.7:
-                                score += 6; details.append(("🟡 Bid/Offer สูสีกัน", f"Bid/Offer = {bid_offer_ratio:.2f}x (+6)"))
+                                score += 6
+                                details.append(("🟡 Bid/Offer สูสีกัน", f"Bid/Offer = {bid_offer_ratio:.2f}x (+6)"))
+                            elif bid_offer_ratio >= 0.3:
+                                score += 2
+                                details.append(("⚠️ Offer ค่อนข้างหนา", f"Bid {total_bid:,.0f} vs Offer {total_offer:,.0f} ({bid_offer_ratio:.2f}x) (+2)"))
                             else:
-                                score += 2; details.append(("⚠️ Offer หนา (อาจขวางจริงหรือตั้งหลอก)", f"Bid {total_bid:,.0f} vs Offer {total_offer:,.0f} ({bid_offer_ratio:.2f}x) (+2)"))
+                                details.append(("🔴 Offer หนาผิดปกติ (ระวังโดนขวาง/ทุบ)", f"Bid {total_bid:,.0f} vs Offer {total_offer:,.0f} ({bid_offer_ratio:.2f}x) (+0)"))
+                                red_flags.append(f"**Offer หนาเกินไป ({bid_offer_ratio:.2f}x):** ฝั่งขายกดหนากว่าฝั่งซื้อมาก ต้องดูให้แน่ใจว่ามีแรงกวาดผ่านได้จริง")
+
+                            if plan['rr'] < 1.0:
+                                red_flags.append(f"**R:R ต่ำกว่า 1 ({plan['rr']:.2f}):** เป้า TP1 เสี่ยงมากกว่ากำไร แนะนำข้ามหรือเน้นลุ้นเป้า R1 แทน")
 
                             st.divider()
-                            verdict = "🔥 น่าซื้อ ATC (โอกาสเปิดโดดสูง)" if score >= 80 else ("🟡 กลางๆ / แบ่งไม้เล็กหรือรอยืนยัน" if score >= 65 else "🛑 ไม่ควรห่อข้าม (ความเสี่ยงสูง)")
+                            if red_flags and score >= 70:
+                                verdict = "⚠️ ระวัง! ทรงสวยแต่ติดธงแดง (ควรรอจังหวะ/ลดขนาดไม้)"
+                            elif score >= 80:
+                                verdict = "🔥 น่าซื้อ ATC (โอกาสเปิดโดดสูง)"
+                            elif score >= 65:
+                                verdict = "🟡 กลางๆ / แบ่งไม้เล็กหรือรอยืนยัน"
+                            else:
+                                verdict = "🛑 ไม่ควรห่อข้าม (ความเสี่ยงสูง)"
+
                             st.subheader(f"ผลยืนยันหุ้น: {sym} ({cat_badge}) — {score}/100 คะแนน")
+                            if red_flags:
+                                st.error("🚨 **สัญญาณเตือนก่อนตัดสินใจ:**  \n" + "  \n".join([f"• {flag}" for flag in red_flags]))
                             st.info(f"**คำแนะนำ:** {verdict}")
 
                             with st.container(border=True):
@@ -780,7 +798,7 @@ elif active_tab == TAB_OPTIONS[1]:
                                     f"🟢 **TP1:** `{plan['tp1']:.2f} ฿ ({plan['gain1_pct']:+.2f}%)` &nbsp;|&nbsp; "
                                     f"🚀 **TP2:** `{plan['tp2']:.2f} ฿ ({plan['gain2_pct']:+.2f}%)`  \n"
                                     f"🔴 **SL:** `{plan['sl']:.2f} ฿ ({plan['loss_pct']:+.2f}%)` &nbsp;|&nbsp; "
-                                    f"⚖️ **R:R:** `1 : {plan['rr']:.2f}`"
+                                    f"⚖️ **R:R:** {format_rr(plan['rr'])}"
                                 )
 
                                 if r1:
@@ -871,6 +889,7 @@ elif active_tab == TAB_OPTIONS[3]:
     else:
         for r in vcp_data:
             max_hold_after_break = min(7, int(round(r["TargetDays"])) + 2)
+            r1_val = r.get("R1", r["SellR1"])
             with st.container(border=True):
                 st.markdown(f"### {r['Symbol']} · {r['Category']}")
                 st.markdown(
@@ -887,9 +906,8 @@ elif active_tab == TAB_OPTIONS[3]:
                 st.markdown(target_lines)
                 st.markdown(
                     f"🔴 **SL (หลุดฐาน 10 วัน):** `{r['SL']:.2f} ฿ ({r['SLPct']:+.2f}%)` &nbsp;|&nbsp; "
-                    f"⚖️ **R:R:** `1 : {r['RR']:.2f}`"
+                    f"⚖️ **R:R:** {format_rr(r['RR'])}"
                 )
-                r1_val = r.get("R1", r["SellR1"])
                 st.info(
                     f"⏱️ **แผนเวลาถือ (Time Stop):** รอเบรก **R1 ({r1_val:.2f} ฿)** ไม่เกิน **5–7 วันทำการ**  \n"
                     f"หากเบรกแล้วถือลุ้นเป้าหลักไม่เกิน **{max_hold_after_break} วัน** "
