@@ -289,7 +289,7 @@ with st.sidebar:
             "SET100 + mai (ทั้งหมด ~140 ตัว)",
             "กำหนดเอง (Watchlist ส่วนตัว)"
         ],
-        index=3
+        index=0
     )
     is_custom_mode = scan_group.startswith("กำหนดเอง")
 
@@ -942,10 +942,10 @@ elif active_tab == TAB_OPTIONS[3]:
                     f"(ถ้านิ่งหรือหลุดกลับใต้ **`{r1_val:.2f} ฿`** ให้คัดออก)"
                 )
 
-# ==================== แท็บที่ 5: คำนวณราคาที่แท้จริง (Auto P/E ตามกลุ่มธุรกิจ + กรองข้อมูลเพี้ยนครบจบ) ====================
+# ==================== แท็บที่ 5: คำนวณราคาที่แท้จริง (เปิดมาเห็นรายชื่อหุ้นทันที + จำค่าข้ามแท็บ) ====================
 elif active_tab == TAB_OPTIONS[4]:
     st.subheader("💎 หามูลค่าที่แท้จริง (Intrinsic Value)")
-    st.caption("ระบบเลือกค่า **P/E อัตโนมัติตามกลุ่มอุตสาหกรรม** พร้อมกรองข้อมูลเพี้ยนจาก Yahoo และตรวจจับกับดักหุ้นถูกให้ครบจบในที่เดียว")
+    st.caption("ประเมินราคาเหมาะสมจากงบการเงิน (Graham Number, Forward EPS, เป้าโบรคเกอร์) พร้อมตรวจจับกับดักหุ้นถูก")
 
     val_scan_mode = st.radio(
         "โหมดการค้นหา",
@@ -974,22 +974,9 @@ elif active_tab == TAB_OPTIONS[4]:
         min_mos = -999
         top_n_val = 99
 
-    def get_auto_pe(sector_str: str):
-        sec = (sector_str or "").lower()
-        if any(k in sec for k in ["energy", "basic material"]):
-            return 8, "พลังงาน/โภคภัณฑ์"
-        elif "financial" in sec:
-            return 9, "การเงิน/ธนาคาร"
-        elif "real estate" in sec:
-            return 10, "อสังหาฯ"
-        elif "utilit" in sec:
-            return 12, "สาธารณูปโภค/โรงไฟฟ้า"
-        elif any(k in sec for k in ["health", "tech"]):
-            return 18, "การแพทย์/เทคฯ"
-        else:
-            return 15, "ทั่วไป/ค้าปลีก"
+    target_pe = st.slider("กำหนดค่า P/E ที่เหมาะสม (สำหรับคำนวณจากกำไร)", 8, 25, 15, step=1)
 
-    def run_intrinsic_scan(symbols_list, min_mos_val, is_auto):
+    def run_intrinsic_scan(symbols_list, min_mos_val, target_pe_val, is_auto):
         val_results = []
         progress = st.progress(0, text="กำลังดึงข้อมูลพื้นฐาน...")
         for i, sym in enumerate(symbols_list):
@@ -1005,9 +992,6 @@ elif active_tab == TAB_OPTIONS[4]:
                 if not price:
                     continue
 
-                sector = info.get("sector", "")
-                auto_pe, sector_label = get_auto_pe(sector)
-
                 eps = info.get("trailingEps")
                 fwd_eps = info.get("forwardEps")
                 bvps = info.get("bookValue")
@@ -1016,31 +1000,17 @@ elif active_tab == TAB_OPTIONS[4]:
                 div_yield = info.get("dividendYield")
                 analyst_target = info.get("targetMeanPrice")
 
-                # 1. Graham Number
                 graham = None
                 if eps and bvps and eps > 0 and bvps > 0:
                     graham = float(np.sqrt(22.5 * eps * bvps))
 
-                # 2. Auto P/E (กรอง forwardEps เพี้ยนเกิน 3 เท่าของกำไรจริง)
                 pe_val = None
-                eps_valid_fwd = False
-                if fwd_eps and fwd_eps > 0:
-                    if not (eps and eps > 0) or (fwd_eps <= eps * 3.0):
-                        eps_valid_fwd = True
-                used_eps = fwd_eps if eps_valid_fwd else (eps if (eps and eps > 0) else None)
+                used_eps = fwd_eps if (fwd_eps and fwd_eps > 0) else (eps if (eps and eps > 0) else None)
                 if used_eps:
-                    pe_val = float(used_eps * auto_pe)
+                    pe_val = float(used_eps * target_pe_val)
 
-                # ถ้าระบบเจอ P/E ต่ำผิดปกติ (< 4x) และมีเป้าโบรคเกอร์ ให้ยึดเป้าโบรคเกอร์เป็นหลัก
-                is_abnormal_pe = (pe is not None and 0 < pe < 4.0)
-                if is_abnormal_pe and analyst_target and analyst_target > 0:
-                    fair_value = float(analyst_target)
-                    fv_note = "ยึดเป้าโบรคเกอร์เป็นหลัก (เพราะ P/E ต่ำผิดปกติ)"
-                else:
-                    candidates = [v for v in [graham, pe_val, analyst_target] if v is not None and v > 0]
-                    fair_value = float(np.mean(candidates)) if candidates else None
-                    fv_note = ""
-
+                candidates = [v for v in [graham, pe_val, analyst_target] if v is not None and v > 0]
+                fair_value = float(np.mean(candidates)) if candidates else None
                 mos_pct = ((fair_value - price) / price) * 100 if fair_value else None
 
                 if is_auto and (mos_pct is None or mos_pct < min_mos_val):
@@ -1084,9 +1054,6 @@ elif active_tab == TAB_OPTIONS[4]:
                 else:
                     missing_fields.append("กระแสเงินสด")
 
-                if is_abnormal_pe:
-                    trap_reasons.append(f"P/E ต่ำผิดปกติ ({pe:.1f}x) ระวังกำไรพิเศษครั้งเดียว")
-
                 missing_note = f"  \nℹ️ *ข้อมูลที่ Yahoo ไม่มีให้ตรวจ: {', '.join(missing_fields)}*" if missing_fields else ""
 
                 if checked_count == 0:
@@ -1094,7 +1061,7 @@ elif active_tab == TAB_OPTIONS[4]:
                     trap_summary = "⚠️ **ไม่สามารถตรวจสุขภาพธุรกิจได้:** Yahoo Finance ไม่มีข้อมูลงบการเงินครบทั้ง 4 ข้อ"
                 elif len(trap_reasons) >= 2:
                     trap_level = "error"
-                    trap_summary = f"🔴 **เสี่ยงกับดักหุ้นถูก / ข้อมูลผิดปกติ:** พบ {len(trap_reasons)} สัญญาณ — {', '.join(trap_reasons)}{missing_note}"
+                    trap_summary = f"🔴 **เสี่ยงกับดักหุ้นถูก (ธุรกิจถดถอย):** พบ {len(trap_reasons)}/{checked_count} สัญญาณ — {', '.join(trap_reasons)}{missing_note}"
                 elif len(trap_reasons) == 1:
                     trap_level = "warning"
                     trap_summary = f"🟡 **เฝ้าระวัง ({len(trap_reasons)}/{checked_count} ข้อ):** {trap_reasons[0]}{missing_note}"
@@ -1106,23 +1073,17 @@ elif active_tab == TAB_OPTIONS[4]:
                         trap_level = "success"
                         trap_summary = "🟢 **พื้นฐานแข็งแกร่ง:** ไม่พบสัญญาณธุรกิจถดถอย (ตรวจครบ 4/4 ข้อ)"
 
-                # แก้บั๊กปันผล 1052% อัตโนมัติ
-                fixed_div = (div_yield * 100 if div_yield < 1 else div_yield) if div_yield else None
-
                 val_results.append({
                     "Symbol": sym,
-                    "SectorLabel": sector_label,
-                    "AutoPE": auto_pe,
                     "Price": float(price),
                     "FairValue": fair_value,
-                    "FVNote": fv_note,
                     "MOS": mos_pct,
                     "Graham": graham,
                     "PEVal": pe_val,
                     "Analyst": analyst_target,
                     "PE": pe,
                     "PBV": pbv,
-                    "DivYield": fixed_div,
+                    "DivYield": (div_yield * 100) if div_yield else None,
                     "TrapLevel": trap_level,
                     "TrapSummary": trap_summary
                 })
@@ -1139,14 +1100,14 @@ elif active_tab == TAB_OPTIONS[4]:
     btn_val_label = "🔄 สแกนอัปเดตหุ้นถูกใหม่" if is_auto_val else "💎 คำนวณราคาที่แท้จริงทันที"
     manual_trigger = st.button(btn_val_label, type="primary", use_container_width=True)
 
-    auto_key = f"{scan_group}_{min_mos}_auto_pe_v2"
+    auto_key = f"{scan_group}_{min_mos}_{target_pe}"
     need_auto_run = is_auto_val and (st.session_state.get("tab5_auto_key") != auto_key)
 
     if manual_trigger or need_auto_run:
         if is_auto_val:
             symbols = [s.replace(".BK", "") for s in selected_universe]
             if symbols:
-                res = run_intrinsic_scan(symbols, min_mos, True)
+                res = run_intrinsic_scan(symbols, min_mos, target_pe, True)
                 st.session_state["tab5_results"] = res[:top_n_val]
                 st.session_state["tab5_auto_key"] = auto_key
         else:
@@ -1154,7 +1115,7 @@ elif active_tab == TAB_OPTIONS[4]:
             if not symbols:
                 st.warning("กรุณาพิมพ์ชื่อหุ้นอย่างน้อย 1 ตัวครับ")
             else:
-                res = run_intrinsic_scan(symbols, -999, False)
+                res = run_intrinsic_scan(symbols, -999, target_pe, False)
                 st.session_state["tab5_results"] = res
 
     saved_tab5 = st.session_state.get("tab5_results", None)
@@ -1165,7 +1126,7 @@ elif active_tab == TAB_OPTIONS[4]:
             st.caption(f"พบหุ้นที่น่าสนใจ **{len(saved_tab5)}** ตัว (เรียงตัวที่พื้นฐานดี + ส่วนลดสูงสุดขึ้นก่อน)")
             for r in saved_tab5:
                 with st.container(border=True):
-                    st.markdown(f"### {r['Symbol']} · {r['SectorLabel']} — ราคาตลาด `{r['Price']:.2f} ฿`")
+                    st.markdown(f"### {r['Symbol']} — ราคาตลาด `{r['Price']:.2f} ฿`")
                     if r["FairValue"] is not None and r["MOS"] is not None:
                         if r["MOS"] >= 15:
                             status_badge = f":green[**🟢 ถูกกว่ามูลค่า (Undervalued): {r['MOS']:+.1f}%**]"
@@ -1174,8 +1135,7 @@ elif active_tab == TAB_OPTIONS[4]:
                         else:
                             status_badge = f":red[**🔴 แพงกว่ามูลค่า (Overvalued): {r['MOS']:+.1f}%**]"
 
-                        fv_extra = f" *({r['FVNote']})*" if r.get("FVNote") else ""
-                        st.markdown(f"**มูลค่าที่แท้จริง:** **`{r['FairValue']:.2f} ฿`**{fv_extra} &nbsp;|&nbsp; {status_badge}")
+                        st.markdown(f"**มูลค่าที่แท้จริง (เฉลี่ย):** **`{r['FairValue']:.2f} ฿`** &nbsp;|&nbsp; {status_badge}")
 
                         if r["MOS"] >= 45:
                             time_est = "⏳ **คาดการณ์ระยะเวลา:** ~1–2 ปี+ (ระวังกับดักหุ้นถูก หากไม่มีข่าวดี/งบโต)"
@@ -1200,7 +1160,7 @@ elif active_tab == TAB_OPTIONS[4]:
 
                     col1, col2, col3 = st.columns(3)
                     col1.metric("Graham Number", f"{r['Graham']:.2f} ฿" if r["Graham"] else "-")
-                    col2.metric(f"P/E {r['AutoPE']}x (Auto)", f"{r['PEVal']:.2f} ฿" if r["PEVal"] else "-")
+                    col2.metric(f"P/E {target_pe}x", f"{r['PEVal']:.2f} ฿" if r["PEVal"] else "-")
                     col3.metric("เป้าโบรคเกอร์", f"{r['Analyst']:.2f} ฿" if r["Analyst"] else "-")
 
                     pe_str = f"{r['PE']:.1f}x" if r["PE"] else "-"
