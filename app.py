@@ -1005,10 +1005,14 @@ elif active_tab == TAB_OPTIONS[4]:
                     graham = float(np.sqrt(22.5 * eps * bvps))
 
                 pe_val = None
-                used_eps = fwd_eps if (fwd_eps and fwd_eps > 0) else (eps if (eps and eps > 0) else None)
+                eps_valid_fwd = False
+                if fwd_eps and fwd_eps > 0:
+                    if not (eps and eps > 0) or (fwd_eps <= eps * 3.0):
+                        eps_valid_fwd = True
+
+                used_eps = fwd_eps if eps_valid_fwd else (eps if (eps and eps > 0) else None)
                 if used_eps:
                     pe_val = float(used_eps * target_pe_val)
-
                 candidates = [v for v in [graham, pe_val, analyst_target] if v is not None and v > 0]
                 fair_value = float(np.mean(candidates)) if candidates else None
                 mos_pct = ((fair_value - price) / price) * 100 if fair_value else None
