@@ -416,7 +416,7 @@ with st.sidebar:
             "SET100 + mai (ทั้งหมด ~140 ตัว)",
             "กำหนดเอง (Watchlist ส่วนตัว)"
         ],
-        index=0
+        index=3
     )
     is_custom_mode = scan_group.startswith("กำหนดเอง")
 
