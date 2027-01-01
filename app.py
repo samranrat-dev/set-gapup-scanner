@@ -9,7 +9,7 @@ import re
 import os
 import time
 from datetime import datetime, timedelta
-from stocks_config import SET50_LIST, SET100_ONLY, MAI_LIST
+from stocks_config import SET50_LIST, SET100_ONLY, MAI_LIST, MANUAL_SECTOR_MAP
 
 st.set_page_config(
     page_title="SET Gap-Up Scanner Pro",
@@ -1064,7 +1064,7 @@ elif active_tab == TAB_OPTIONS[4]:
                     fb_count += 1
 
                 price = d["price"]
-                auto_pe, auto_mos, sector_label = get_auto_pe_and_mos(d["sector"])
+                auto_pe, auto_mos, sector_label = get_auto_pe_and_mos(d["sector"], sym)
                 eps, fwd_eps, bvps = d["eps"], d["fwd_eps"], d["bvps"]
                 pe, pbv, div_yield = d["pe"], d["pbv"], d["div_yield"]
                 analyst_target = d["analyst_target"]
