@@ -265,9 +265,12 @@ def extract_streaming_data(image: Image.Image, api_keys: list):
             continue
     raise Exception(f"ลองครบทั้ง {len(api_keys)} API Key แล้วยังไม่สำเร็จ: {last_error}")
 
-def get_auto_pe_and_mos(sector_str: str):
+def get_auto_pe_and_mos(sector_str: str, symbol: str = ""):
     """คืนค่า (auto_pe, auto_mos_pct, sector_label)"""
     sec = (sector_str or "").lower()
+    if not sec and symbol:
+        sec = MANUAL_SECTOR_MAP.get(symbol.replace(".BK", "").upper(), "")
+
     if any(k in sec for k in ["energy", "basic material"]):
         return 8, 20, "พลังงาน/โภคภัณฑ์"
     elif "financial" in sec:
