@@ -9,7 +9,7 @@ import re
 import os
 import time
 from datetime import datetime, timedelta
-from stocks_config import SET50_LIST, SET100_ONLY, MAI_LIST, MANUAL_SECTOR_MAP
+from stocks_config import SET50_LIST, SET100_ONLY, MAI_LIST, MANUAL_SECTOR_MAP, STOCK_NAMES
 
 st.set_page_config(
     page_title="SET Gap-Up Scanner Pro",
@@ -353,6 +353,7 @@ def fetch_fundamentals_with_fallback(sym: str):
             pass
     analyst_target = info.get("targetMeanPrice")
     sector = info.get("sector", "")
+    company_name = STOCK_NAMES.get(sym.replace(".BK", "").upper()) or info.get("shortName") or info.get("longName") or ""
     rev_growth = info.get("revenueGrowth")
     earn_growth = info.get("earningsGrowth")
     de_ratio = info.get("debtToEquity")
@@ -437,6 +438,7 @@ def fetch_fundamentals_with_fallback(sym: str):
         "de_ratio": de_ratio, "op_cf": op_cf,
         "fcf": fcf, "roe": roe, "dcf_val": dcf_val,
         "div_rate": div_rate,
+        "name": company_name,
         "used_fallback": used_fallback
     }
 
@@ -1284,6 +1286,7 @@ elif active_tab == TAB_OPTIONS[4]:
 
                 val_results.append({
                     "Symbol": sym, "SectorLabel": sector_label, "StockStyle": stock_style,
+                    "Name": d.get("name", ""),
                     "AutoPE": auto_pe, "AutoMOS": auto_mos,
                     "Price": price, "FairValue": fair_value, "FVNote": fv_note,
                     "MOS": mos_pct, "DDMVal": ddm_val, "TargetYield": target_yield_pct,
@@ -1353,6 +1356,8 @@ elif active_tab == TAB_OPTIONS[4]:
                 with st.container(border=True):
                     moat_badge = " 🏆" if r.get("IsBuffettMoat") else ""
                     st.markdown(f"### {r['Symbol']}{moat_badge} · {r['StockStyle']} · {r['SectorLabel']} — `{r['Price']:.2f} ฿`")
+                    if r.get("Name"):
+                        st.caption(f"🏢 **{r['Name']}**")
                     if r["FairValue"] is not None and r["MOS"] is not None:
                         if r["MOS"] >= r["AutoMOS"]:
                             status_badge = f":green[**🟢 ถูกกว่ามูลค่า: {r['MOS']:+.1f}%** (เกณฑ์กลุ่ม ≥{r['AutoMOS']}%)]"
