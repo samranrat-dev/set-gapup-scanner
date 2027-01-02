@@ -1103,7 +1103,12 @@ elif active_tab == TAB_OPTIONS[4]:
                 eps, fwd_eps, bvps = d["eps"], d["fwd_eps"], d["bvps"]
                 pe, pbv, div_yield = d["pe"], d["pbv"], d["div_yield"]
                 analyst_target = d["analyst_target"]
+                # ข้าม DCF ในกลุ่มธนาคาร/การเงิน และกรองค่าที่เพี้ยนเกิน 3 เท่าของราคาตลาด
                 dcf_val = d["dcf_val"]
+                if sector_label == "การเงิน/ธนาคาร":
+                    dcf_val = None
+                elif dcf_val is not None and dcf_val > price * 3.0:
+                    dcf_val = None
                 fcf = d["fcf"]
                 roe = d["roe"]
 
