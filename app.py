@@ -610,9 +610,139 @@ market_mode = st.radio(
     horizontal=True,
     label_visibility="collapsed"
 )
-is_us_market = market_mode.startswith("🇺🇸")
 
-if not is_us_market:
+if market_mode.startswith("🇺🇸"):
+    # --- วางโค้ดส่วนหน้าหุ้นสหรัฐฯ (ที่เคยอยู่ใน else:) ทั้งหมดไว้ตรงนี้ ---
+    st.markdown("<h4 style='margin-top:0;'>🇺🇸 US Deep Value Scanner (S&P 500 / Nasdaq / ปันผล)</h4>", unsafe_allow_html=True)
+    # แสดงดัชนี S&P 500
+    try:
+        spy_df = yf.Ticker("^GSPC").history(period="5d")
+        if spy_df is not None and len(spy_df) >= 2:
+            c_now, c_prev = float(spy_df["Close"].iloc[-1]), float(spy_df["Close"].iloc[-2])
+            c_pct = ((c_now - c_prev) / c_prev) * 100
+            if c_pct >= 0:
+                st.success(f"🟢 **S&P 500:** {c_now:,.2f} ({c_now-c_prev:+.2f} / {c_pct:+.2f}%)")
+            else:
+                st.warning(f"🟡 **S&P 500:** {c_now:,.2f} ({c_now-c_prev:+.2f} / {c_pct:+.2f}%)")
+    except Exception:
+        pass
+
+    us_col1, us_col2 = st.columns(2)
+    with us_col1:
+        us_group = st.selectbox(
+            "กลุ่มหุ้นสหรัฐฯ",
+            ["ทั้งหมด (Growth + Dividend)", "🚀 Tech & Growth", "💰 Blue-Chip & ปันผล", "✍️ พิมพ์ชื่อหุ้นเอง"]
+        )
+    with us_col2:
+        us_top_n = st.selectbox("แสดงสูงสุด (ตัว)", [5, 10, 15, 20], index=1, key="us_top_n")
+
+    if us_group.startswith("✍️"):
+        us_custom_raw = st.text_input("พิมพ์ชื่อหุ้นสหรัฐฯ (คั่นด้วยลูกน้ำ ,)", value="AAPL, MSFT, KO, O, NVDA")
+        us_universe = [s.strip().upper() for s in us_custom_raw.split(",") if s.strip()]
+        is_us_auto = False
+    elif us_group.startswith("🚀"):
+        us_universe = US_GROWTH_LIST
+        is_us_auto = True
+    elif us_group.startswith("💰"):
+        us_universe = US_DIVIDEND_LIST
+        is_us_auto = True
+    else:
+        us_universe = US_ALL_LIST
+        is_us_auto = True
+
+    if st.button("🔍 สแกนเจาะลึกหุ้นสหรัฐฯ ทันที", type="primary", use_container_width=True):
+        us_results = []
+        prog = st.progress(0, text="กำลังดึงข้อมูลหุ้นสหรัฐฯ...")
+        for i, sym in enumerate(us_universe):
+            prog.progress((i + 1) / len(us_universe), text=f"วิเคราะห์ {sym} ({i+1}/{len(us_universe)})...")
+            try:
+                d = fetch_us_fundamentals(sym)
+                if not d:
+                    continue
+                price = d["price"]
+                auto_pe, auto_mos, sector_label = get_us_auto_pe_and_mos(d["sector"], sym)
+                div_y = d["div_yield"]
+                fixed_div = (div_y * 100 if div_y < 1 else div_y) if div_y else None
+                is_div = (fixed_div is not None and fixed_div >= 3.0)
+                stock_style = "💰 สายปันผล" if is_div else "🚀 สายเติบโต"
+
+                # Target Yield สำหรับหุ้นสหรัฐฯ (3.8%–4.5%)
+                target_y = 4.5 if sector_label in ["Real Estate/REIT", "Utilities", "Energy/Materials"] else 3.8
+                ddm_val = float(d["div_rate"] / (target_y / 100.0)) if (is_div and d["div_rate"] and d["div_rate"] > 0) else None
+                used_eps = d["fwd_eps"] if (d["fwd_eps"] and d["fwd_eps"] > 0) else d["eps"]
+                pe_val = float(used_eps * auto_pe) if (used_eps and used_eps > 0) else None
+                dcf_val = d["dcf_val"]
+                if sector_label == "Financials" or (dcf_val and dcf_val > price * 3.0):
+                    dcf_val = None
+
+                if is_div:
+                    cands = [v for v in [ddm_val, pe_val, d["analyst_target"]] if v and v > 0]
+                else:
+                    cands = [v for v in [pe_val, dcf_val, d["analyst_target"]] if v and v > 0]
+
+                fair_value = float(np.mean(cands)) if cands else None
+                mos_pct = ((fair_value - price) / price) * 100 if fair_value else None
+
+                if is_us_auto and (mos_pct is None or mos_pct < auto_mos):
+                    continue
+
+                # ดึงกราฟ EMA50 / RSI14
+                ema50_val, rsi14_val, is_below = None, None, False
+                try:
+                    hdf = yf.Ticker(sym).history(period="6mo")
+                    if hdf is not None and len(hdf) >= 50:
+                        hdf = calculate_indicators(hdf.dropna())
+                        ema50_val = float(hdf["EMA50"].iloc[-1])
+                        rsi14_val = float(hdf["RSI14"].iloc[-1])
+                        is_below = price < ema50_val
+                except Exception:
+                    pass
+
+                us_results.append({
+                    "Symbol": sym, "Name": d["name"], "Sector": sector_label,
+                    "Style": stock_style, "IsDiv": is_div, "Price": price,
+                    "FairValue": fair_value, "MOS": mos_pct, "AutoMOS": auto_mos,
+                    "AutoPE": auto_pe, "PEVal": pe_val, "DCFVal": dcf_val,
+                    "DDMVal": ddm_val, "TargetY": target_y, "Analyst": d["analyst_target"],
+                    "PE": d["pe"], "ROE": d["roe"], "DivRate": d["div_rate"], "DivYield": fixed_div,
+                    "EMA50": ema50_val, "RSI14": rsi14_val, "IsBelow": is_below
+                })
+            except Exception:
+                continue
+        prog.empty()
+        us_results.sort(key=lambda x: (not x["IsBelow"], x["MOS"] if x["MOS"] else -999), reverse=True)
+        st.session_state["us_scan_results"] = us_results[:us_top_n]
+
+    us_saved = st.session_state.get("us_scan_results")
+    if us_saved is not None:
+        if not us_saved:
+            st.warning("🛑 ยังไม่พบหุ้นสหรัฐฯ ที่ผ่านเกณฑ์ส่วนลดในรอบนี้ครับ")
+        else:
+            st.caption(f"พบหุ้นสหรัฐฯ ที่น่าสนใจ **{len(us_saved)}** ตัว")
+            for r in us_saved:
+                with st.container(border=True):
+                    st.markdown(f"### {r['Symbol']} · {r['Style']} · {r['Sector']} — `${r['Price']:,.2f}`")
+                    if r["Name"]:
+                        st.caption(f"🏢 **{r['Name']}**")
+                    if r["FairValue"] and r["MOS"] is not None:
+                        badge = f":green[**🟢 ถูกกว่ามูลค่า: {r['MOS']:+.1f}%**]" if r["MOS"] >= r["AutoMOS"] else f":orange[**🟡 ราคาเหมาะสม: {r['MOS']:+.1f}%**]"
+                        st.markdown(f"**มูลค่าที่แท้จริง:** **`${r['FairValue']:,.2f}`** &nbsp;|&nbsp; {badge}")
+                    if r["EMA50"]:
+                        if r["IsBelow"]:
+                            st.warning(f"📉 **ใต้ EMA50 (`${r['EMA50']:,.2f}`)** • RSI `{r['RSI14']:.1f}` (ระวังมีดหล่น)")
+                        else:
+                            st.success(f"📈 **เหนือ EMA50 (`${r['EMA50']:,.2f}`)** • RSI `{r['RSI14']:.1f}` (ขาขึ้น)")
+                    if r["DivYield"]:
+                        dr = f"${r['DivRate']:.2f}/หุ้น" if r["DivRate"] else "-"
+                        st.info(f"💰 **ปันผลต่อปี:** **`{dr}`** (**`{r['DivYield']:.2f}%`**)")
+                    c1, c2, c3 = st.columns(3)
+                    c1.metric(f"P/E {r['AutoPE']}x", f"${r['PEVal']:,.2f}" if r["PEVal"] else "-")
+                    if r["IsDiv"]:
+                        c2.metric(f"Yield {r['TargetY']:.1f}%", f"${r['DDMVal']:,.2f}" if r["DDMVal"] else "-")
+                    else:
+                        c2.metric("DCF", f"${r['DCFVal']:,.2f}" if r["DCFVal"] else "-")
+                    c3.metric("เป้าโบรคฯ", f"${r['Analyst']:,.2f}" if r["Analyst"] else "-")
+    st.stop()  # จบการทำงานของหน้านี้ทันที ไม่วิ่งลงไปทำโค้ดหุ้นไทยด้านล่าง!	
 	st.markdown("<h4 style='margin-top:0; margin-bottom:0.4rem; white-space:nowrap;'>🚀 SET Gap-Up Scanner Pro</h4>", unsafe_allow_html=True)
 set_val, set_chg, set_chg_pct, set_label = get_set_index_status()
 if set_val is not None:
@@ -1556,133 +1686,4 @@ elif active_tab == TAB_OPTIONS[4]:
                                 st.session_state[ai_cache_key] = ask_ai_deep_dive(r, api_keys_list)
                     if ai_cache_key in st.session_state:
                         st.markdown(st.session_state[ai_cache_key])
-else:
-    st.markdown("<h4 style='margin-top:0;'>🇺🇸 US Deep Value Scanner (S&P 500 / Nasdaq / ปันผล)</h4>", unsafe_allow_html=True)
-    # แสดงดัชนี S&P 500
-    try:
-        spy_df = yf.Ticker("^GSPC").history(period="5d")
-        if spy_df is not None and len(spy_df) >= 2:
-            c_now, c_prev = float(spy_df["Close"].iloc[-1]), float(spy_df["Close"].iloc[-2])
-            c_pct = ((c_now - c_prev) / c_prev) * 100
-            if c_pct >= 0:
-                st.success(f"🟢 **S&P 500:** {c_now:,.2f} ({c_now-c_prev:+.2f} / {c_pct:+.2f}%)")
-            else:
-                st.warning(f"🟡 **S&P 500:** {c_now:,.2f} ({c_now-c_prev:+.2f} / {c_pct:+.2f}%)")
-    except Exception:
-        pass
-
-    us_col1, us_col2 = st.columns(2)
-    with us_col1:
-        us_group = st.selectbox(
-            "กลุ่มหุ้นสหรัฐฯ",
-            ["ทั้งหมด (Growth + Dividend)", "🚀 Tech & Growth", "💰 Blue-Chip & ปันผล", "✍️ พิมพ์ชื่อหุ้นเอง"]
-        )
-    with us_col2:
-        us_top_n = st.selectbox("แสดงสูงสุด (ตัว)", [5, 10, 15, 20], index=1, key="us_top_n")
-
-    if us_group.startswith("✍️"):
-        us_custom_raw = st.text_input("พิมพ์ชื่อหุ้นสหรัฐฯ (คั่นด้วยลูกน้ำ ,)", value="AAPL, MSFT, KO, O, NVDA")
-        us_universe = [s.strip().upper() for s in us_custom_raw.split(",") if s.strip()]
-        is_us_auto = False
-    elif us_group.startswith("🚀"):
-        us_universe = US_GROWTH_LIST
-        is_us_auto = True
-    elif us_group.startswith("💰"):
-        us_universe = US_DIVIDEND_LIST
-        is_us_auto = True
-    else:
-        us_universe = US_ALL_LIST
-        is_us_auto = True
-
-    if st.button("🔍 สแกนเจาะลึกหุ้นสหรัฐฯ ทันที", type="primary", use_container_width=True):
-        us_results = []
-        prog = st.progress(0, text="กำลังดึงข้อมูลหุ้นสหรัฐฯ...")
-        for i, sym in enumerate(us_universe):
-            prog.progress((i + 1) / len(us_universe), text=f"วิเคราะห์ {sym} ({i+1}/{len(us_universe)})...")
-            try:
-                d = fetch_us_fundamentals(sym)
-                if not d:
-                    continue
-                price = d["price"]
-                auto_pe, auto_mos, sector_label = get_us_auto_pe_and_mos(d["sector"], sym)
-                div_y = d["div_yield"]
-                fixed_div = (div_y * 100 if div_y < 1 else div_y) if div_y else None
-                is_div = (fixed_div is not None and fixed_div >= 3.0)
-                stock_style = "💰 สายปันผล" if is_div else "🚀 สายเติบโต"
-
-                # Target Yield สำหรับหุ้นสหรัฐฯ (3.8%–4.5%)
-                target_y = 4.5 if sector_label in ["Real Estate/REIT", "Utilities", "Energy/Materials"] else 3.8
-                ddm_val = float(d["div_rate"] / (target_y / 100.0)) if (is_div and d["div_rate"] and d["div_rate"] > 0) else None
-                used_eps = d["fwd_eps"] if (d["fwd_eps"] and d["fwd_eps"] > 0) else d["eps"]
-                pe_val = float(used_eps * auto_pe) if (used_eps and used_eps > 0) else None
-                dcf_val = d["dcf_val"]
-                if sector_label == "Financials" or (dcf_val and dcf_val > price * 3.0):
-                    dcf_val = None
-
-                if is_div:
-                    cands = [v for v in [ddm_val, pe_val, d["analyst_target"]] if v and v > 0]
-                else:
-                    cands = [v for v in [pe_val, dcf_val, d["analyst_target"]] if v and v > 0]
-
-                fair_value = float(np.mean(cands)) if cands else None
-                mos_pct = ((fair_value - price) / price) * 100 if fair_value else None
-
-                if is_us_auto and (mos_pct is None or mos_pct < auto_mos):
-                    continue
-
-                # ดึงกราฟ EMA50 / RSI14
-                ema50_val, rsi14_val, is_below = None, None, False
-                try:
-                    hdf = yf.Ticker(sym).history(period="6mo")
-                    if hdf is not None and len(hdf) >= 50:
-                        hdf = calculate_indicators(hdf.dropna())
-                        ema50_val = float(hdf["EMA50"].iloc[-1])
-                        rsi14_val = float(hdf["RSI14"].iloc[-1])
-                        is_below = price < ema50_val
-                except Exception:
-                    pass
-
-                us_results.append({
-                    "Symbol": sym, "Name": d["name"], "Sector": sector_label,
-                    "Style": stock_style, "IsDiv": is_div, "Price": price,
-                    "FairValue": fair_value, "MOS": mos_pct, "AutoMOS": auto_mos,
-                    "AutoPE": auto_pe, "PEVal": pe_val, "DCFVal": dcf_val,
-                    "DDMVal": ddm_val, "TargetY": target_y, "Analyst": d["analyst_target"],
-                    "PE": d["pe"], "ROE": d["roe"], "DivRate": d["div_rate"], "DivYield": fixed_div,
-                    "EMA50": ema50_val, "RSI14": rsi14_val, "IsBelow": is_below
-                })
-            except Exception:
-                continue
-        prog.empty()
-        us_results.sort(key=lambda x: (not x["IsBelow"], x["MOS"] if x["MOS"] else -999), reverse=True)
-        st.session_state["us_scan_results"] = us_results[:us_top_n]
-
-    us_saved = st.session_state.get("us_scan_results")
-    if us_saved is not None:
-        if not us_saved:
-            st.warning("🛑 ยังไม่พบหุ้นสหรัฐฯ ที่ผ่านเกณฑ์ส่วนลดในรอบนี้ครับ")
-        else:
-            st.caption(f"พบหุ้นสหรัฐฯ ที่น่าสนใจ **{len(us_saved)}** ตัว")
-            for r in us_saved:
-                with st.container(border=True):
-                    st.markdown(f"### {r['Symbol']} · {r['Style']} · {r['Sector']} — `${r['Price']:,.2f}`")
-                    if r["Name"]:
-                        st.caption(f"🏢 **{r['Name']}**")
-                    if r["FairValue"] and r["MOS"] is not None:
-                        badge = f":green[**🟢 ถูกกว่ามูลค่า: {r['MOS']:+.1f}%**]" if r["MOS"] >= r["AutoMOS"] else f":orange[**🟡 ราคาเหมาะสม: {r['MOS']:+.1f}%**]"
-                        st.markdown(f"**มูลค่าที่แท้จริง:** **`${r['FairValue']:,.2f}`** &nbsp;|&nbsp; {badge}")
-                    if r["EMA50"]:
-                        if r["IsBelow"]:
-                            st.warning(f"📉 **ใต้ EMA50 (`${r['EMA50']:,.2f}`)** • RSI `{r['RSI14']:.1f}` (ระวังมีดหล่น)")
-                        else:
-                            st.success(f"📈 **เหนือ EMA50 (`${r['EMA50']:,.2f}`)** • RSI `{r['RSI14']:.1f}` (ขาขึ้น)")
-                    if r["DivYield"]:
-                        dr = f"${r['DivRate']:.2f}/หุ้น" if r["DivRate"] else "-"
-                        st.info(f"💰 **ปันผลต่อปี:** **`{dr}`** (**`{r['DivYield']:.2f}%`**)")
-                    c1, c2, c3 = st.columns(3)
-                    c1.metric(f"P/E {r['AutoPE']}x", f"${r['PEVal']:,.2f}" if r["PEVal"] else "-")
-                    if r["IsDiv"]:
-                        c2.metric(f"Yield {r['TargetY']:.1f}%", f"${r['DDMVal']:,.2f}" if r["DDMVal"] else "-")
-                    else:
-                        c2.metric("DCF", f"${r['DCFVal']:,.2f}" if r["DCFVal"] else "-")
-                    c3.metric("เป้าโบรคฯ", f"${r['Analyst']:,.2f}" if r["Analyst"] else "-")
+    
