@@ -742,8 +742,8 @@ if market_mode.startswith("🇺🇸"):
                     else:
                         c2.metric("DCF", f"${r['DCFVal']:,.2f}" if r["DCFVal"] else "-")
                     c3.metric("เป้าโบรคฯ", f"${r['Analyst']:,.2f}" if r["Analyst"] else "-")
-    st.stop()  # จบการทำงานของหน้านี้ทันที ไม่วิ่งลงไปทำโค้ดหุ้นไทยด้านล่าง!	
-	st.markdown("<h4 style='margin-top:0; margin-bottom:0.4rem; white-space:nowrap;'>🚀 SET Gap-Up Scanner Pro</h4>", unsafe_allow_html=True)
+                    st.stop()  # จบการทำงานของหน้านี้ทันที ไม่วิ่งลงไปทำโค้ดหุ้นไทยด้านล่าง!	
+st.markdown("<h4 style='margin-top:0; margin-bottom:0.4rem; white-space:nowrap;'>🚀 SET Gap-Up Scanner Pro</h4>", unsafe_allow_html=True)
 set_val, set_chg, set_chg_pct, set_label = get_set_index_status()
 if set_val is not None:
     date_match = re.search(r"\d{4}-\d{2}-\d{2}", set_label)
