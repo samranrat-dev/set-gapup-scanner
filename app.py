@@ -294,8 +294,22 @@ def _get_stmt_row(df: pd.DataFrame, keys: list):
                 return s
     return None
 
+def calc_conservative_dcf_per_share(fcf: float, shares: float, growth_rate: float = 0.03, discount_rate: float = 0.10):
+    """คิดมูลค่าหุ้นจากกระแสเงินสดอิสระจริง (Owner Earnings / DCF แบบระมัดระวัง)"""
+    if not fcf or fcf <= 0 or not shares or shares <= 0:
+        return None
+    fcf_per_share = fcf / shares
+    pv_10y = 0.0
+    cf = fcf_per_share
+    for yr in range(1, 11):
+        cf = cf * (1 + growth_rate)
+        pv_10y += cf / ((1 + discount_rate) ** yr)
+    # Terminal Value แบบระมัดระวัง (10x FCF ปีที่ 10 คิดลดกลับมาปัจจุบัน)
+    pv_terminal = (cf * 10.0) / ((1 + discount_rate) ** 10)
+    return float(pv_10y + pv_terminal)
+
 def fetch_fundamentals_with_fallback(sym: str):
-    """ดึงข้อมูลพื้นฐานจาก tkr.info และสลับไปใช้ income_stmt/balance_sheet/cashflow อัตโนมัติถ้า info ว่าง"""
+    """ดึงข้อมูลพื้นฐาน + งบการเงินสำรอง + FCF + ROE สไตล์วอร์เรน บัฟเฟตต์"""
     tkr = yf.Ticker(f"{sym}.BK")
     info = {}
     try:
@@ -330,22 +344,25 @@ def fetch_fundamentals_with_fallback(sym: str):
     earn_growth = info.get("earningsGrowth")
     de_ratio = info.get("debtToEquity")
     op_cf = info.get("operatingCashflow")
+    fcf = info.get("freeCashflow")
+    roe = info.get("returnOnEquity")
+    shares = info.get("sharesOutstanding")
+    if not shares:
+        try:
+            shares = getattr(tkr.fast_info, "shares", None)
+        except Exception:
+            shares = None
+
     used_fallback = False
 
-    # Fallback ไปดึงงบการเงินโดยตรงเมื่อ tkr.info ไม่มีตัวเลขสำคัญ
-    if (eps is None and bvps is None and analyst_target is None):
-        used_fallback = True
+    # ดึงงบการเงินโดยตรงเมื่อ info ขาดข้อมูลสำคัญ หรือต้องการคำนวณ FCF/ROE
+    if (eps is None and bvps is None and analyst_target is None) or (fcf is None) or (roe is None):
+        if eps is None and bvps is None and analyst_target is None:
+            used_fallback = True
         try:
             inc = tkr.income_stmt
             bal = tkr.balance_sheet
             cf = tkr.cashflow
-
-            shares = info.get("sharesOutstanding")
-            if not shares:
-                try:
-                    shares = getattr(tkr.fast_info, "shares", None)
-                except Exception:
-                    shares = None
 
             ni_row = _get_stmt_row(inc, ["Net Income", "Net Income Common Stockholders", "Normalized Income"])
             rev_row = _get_stmt_row(inc, ["Total Revenue", "Operating Revenue"])
@@ -369,12 +386,25 @@ def fetch_fundamentals_with_fallback(sym: str):
             if bvps is None and eq_row is not None and shares and shares > 0:
                 bvps = float(eq_row.iloc[0]) / float(shares)
 
+            if roe is None and ni_row is not None and eq_row is not None and eq_row.iloc[0] > 0:
+                roe = float(ni_row.iloc[0]) / float(eq_row.iloc[0])
+
             if de_ratio is None and eq_row is not None and debt_row is not None and eq_row.iloc[0] > 0:
                 de_ratio = float(debt_row.iloc[0] / eq_row.iloc[0]) * 100.0
 
             ocf_row = _get_stmt_row(cf, ["Operating Cash Flow", "Total Cash From Operating Activities"])
+            capex_row = _get_stmt_row(cf, ["Capital Expenditure", "Purchase Of PPE"])
+            fcf_row = _get_stmt_row(cf, ["Free Cash Flow"])
+
             if op_cf is None and ocf_row is not None:
                 op_cf = float(ocf_row.iloc[0])
+
+            if fcf is None:
+                if fcf_row is not None:
+                    fcf = float(fcf_row.iloc[0])
+                elif op_cf is not None and capex_row is not None:
+                    # ในงบ Yahoo CapEx มักเป็นค่าติดลบ
+                    fcf = float(op_cf) - abs(float(capex_row.iloc[0]))
 
             if pe is None and eps and eps > 0:
                 pe = float(price) / float(eps)
@@ -383,6 +413,8 @@ def fetch_fundamentals_with_fallback(sym: str):
         except Exception:
             pass
 
+    dcf_val = calc_conservative_dcf_per_share(fcf, shares)
+
     return {
         "price": float(price),
         "eps": eps, "fwd_eps": fwd_eps, "bvps": bvps,
@@ -390,6 +422,7 @@ def fetch_fundamentals_with_fallback(sym: str):
         "analyst_target": analyst_target, "sector": sector,
         "rev_growth": rev_growth, "earn_growth": earn_growth,
         "de_ratio": de_ratio, "op_cf": op_cf,
+        "fcf": fcf, "roe": roe, "dcf_val": dcf_val,
         "used_fallback": used_fallback
     }
 
@@ -598,7 +631,6 @@ if active_tab == TAB_OPTIONS[0]:
                     rsi = float(t['RSI14']) if pd.notna(t['RSI14']) else 50
                     r1, r2 = find_resistances(df, c)
 
-                    # --- แท็บที่ 3 (อัพไซด์สูง เป้า 3 วัน) ---
                     if (is_custom_mode or (val_mb >= min_val and c > float(t['EMA20']) and rvol >= 1.2 and (50 <= rsi <= 72))):
                         if r1 and atr > 0:
                             r1_diff = r1 - c
@@ -617,7 +649,6 @@ if active_tab == TAB_OPTIONS[0]:
                                     "Reasons": f"RSI {rsi:.0f} • RVOL {rvol:.1f}x • {'เหนือ' if c > float(t['EMA20']) else 'ใต้'} EMA20"
                                 })
 
-                    # --- แท็บที่ 4 (VCP ฟอร์มตัวรอขึ้นแรง) ---
                     range_10d = (df['High'].tail(10).max() - df['Low'].tail(10).min()) / c
                     vol_3d = df['Volume'].tail(3).mean()
                     vol_20d = df['Volume'].tail(20).mean()
@@ -656,7 +687,6 @@ if active_tab == TAB_OPTIONS[0]:
                                 "SL": sl_vcp, "SLPct": ((sl_vcp - c) / c) * 100, "RR": rr_vcp
                             })
 
-                    # --- แท็บที่ 1 (Gap-Up 1 วัน) ---
                     if not is_custom_mode:
                         if val_mb < min_val or h <= l or c <= o: continue
                         if chg_pct < min_chg_pct or chg_pct > max_chg_pct: continue
@@ -1014,10 +1044,10 @@ elif active_tab == TAB_OPTIONS[3]:
                     f"หากเบรกแล้วถือลุ้นเป้าหลักไม่เกิน **{max_hold_after_break} วัน** (ถ้านิ่งหรือหลุดกลับใต้ **`{r1_val:.2f} ฿`** ให้คัดออก)"
                 )
 
-# ==================== แท็บที่ 5: คำนวณราคาที่แท้จริง (Auto P/E + Auto MOS + Fallback งบการเงิน) ====================
+# ==================== แท็บที่ 5: คำนวณราคาที่แท้จริง (Buffett Value + Quality Engine) ====================
 elif active_tab == TAB_OPTIONS[4]:
-    st.subheader("💎 หามูลค่าที่แท้จริง (Intrinsic Value)")
-    st.caption("ระบบเลือกค่า **P/E และส่วนลด (MOS) อัตโนมัติตามกลุ่มธุรกิจ** พร้อมดึงงบการเงินสำรองอัตโนมัติถ้า `tkr.info` ว่าง")
+    st.subheader("💎 หามูลค่าที่แท้จริง (สไตล์วอร์เรน บัฟเฟตต์)")
+    st.caption("คิดราคาจาก **กระแสเงินสดอิสระจริง (DCF) + Auto P/E ตามกลุ่มธุรกิจ + ตรวจคุณภาพ ROE & FCF** เพื่อไม่ให้ซื้อของแพง")
 
     val_scan_mode = st.radio(
         "โหมดการค้นหา",
@@ -1031,7 +1061,11 @@ elif active_tab == TAB_OPTIONS[4]:
     is_auto_val = val_scan_mode.startswith("🤖")
 
     if is_auto_val:
-        top_n_val = st.selectbox("แสดงสูงสุด (ตัว)", [5, 10, 15, 20], index=1)
+        col_f1, col_f2 = st.columns(2)
+        with col_f1:
+            top_n_val = st.selectbox("แสดงสูงสุด (ตัว)", [5, 10, 15, 20], index=1)
+        with col_f2:
+            buffett_strict = st.checkbox("🏆 คัดเฉพาะหุ้นคุณภาพ (FCF > 0)", value=True)
         st.caption("เกณฑ์ Auto MOS ตามกลุ่ม: พลังงาน/อสังหาฯ `≥ 20%` • ธนาคาร `≥ 15%` • ทั่วไป/ค้าปลีก `≥ 12%` • การแพทย์/เทคฯ/โรงไฟฟ้า `≥ 10%`")
     else:
         val_symbols_raw = st.text_input(
@@ -1040,15 +1074,16 @@ elif active_tab == TAB_OPTIONS[4]:
             placeholder="เช่น PTT, KBANK, CPALL, BDMS, AOT"
         )
         top_n_val = 99
+        buffett_strict = False
 
-    def run_intrinsic_scan(symbols_list, is_auto):
+    def run_intrinsic_scan(symbols_list, is_auto, strict_fcf):
         val_results = []
         ok_count = 0
         fv_count = 0
         fb_count = 0
         fail_count = 0
         last_err = ""
-        progress = st.progress(0, text="กำลังดึงข้อมูลพื้นฐาน...")
+        progress = st.progress(0, text="กำลังดึงงบการเงินและกระแสเงินสด...")
         for i, sym in enumerate(symbols_list):
             progress.progress((i + 1) / len(symbols_list), text=f"ประเมินมูลค่า {sym} ({i + 1}/{len(symbols_list)})...")
             try:
@@ -1068,10 +1103,15 @@ elif active_tab == TAB_OPTIONS[4]:
                 eps, fwd_eps, bvps = d["eps"], d["fwd_eps"], d["bvps"]
                 pe, pbv, div_yield = d["pe"], d["pbv"], d["div_yield"]
                 analyst_target = d["analyst_target"]
+                dcf_val = d["dcf_val"]
+                fcf = d["fcf"]
+                roe = d["roe"]
 
+                # ข้าม Graham Number ในกลุ่มธนาคาร/พลังงาน/อสังหาฯ (กันราคาพุ่งเวอร์)
                 graham = None
-                if eps and bvps and eps > 0 and bvps > 0:
-                    graham = float(np.sqrt(22.5 * eps * bvps))
+                if sector_label not in ["การเงิน/ธนาคาร", "พลังงาน/โภคภัณฑ์", "อสังหาฯ"]:
+                    if eps and bvps and eps > 0 and bvps > 0:
+                        graham = float(np.sqrt(22.5 * eps * bvps))
 
                 pe_val = None
                 eps_valid_fwd = False
@@ -1087,7 +1127,8 @@ elif active_tab == TAB_OPTIONS[4]:
                     fair_value = float(analyst_target)
                     fv_note = "ยึดเป้าโบรคเกอร์เป็นหลัก (เพราะ P/E ต่ำผิดปกติ)"
                 else:
-                    candidates = [v for v in [graham, pe_val, analyst_target] if v is not None and v > 0]
+                    # เฉลี่ยจาก Auto P/E + DCF เงินสดอิสระ + Graham (เฉพาะกลุ่มที่เหมาะ) + เป้าโบรคเกอร์
+                    candidates = [v for v in [pe_val, dcf_val, graham, analyst_target] if v is not None and v > 0]
                     fair_value = float(np.mean(candidates)) if candidates else None
                     fv_note = "คำนวณจากงบการเงินสำรอง" if d["used_fallback"] else ""
 
@@ -1096,9 +1137,13 @@ elif active_tab == TAB_OPTIONS[4]:
 
                 mos_pct = ((fair_value - price) / price) * 100 if fair_value else None
 
-                if is_auto and (mos_pct is None or mos_pct < auto_mos):
-                    continue
+                if is_auto:
+                    if mos_pct is None or mos_pct < auto_mos:
+                        continue
+                    if strict_fcf and fcf is not None and fcf <= 0:
+                        continue
 
+                # --- ตรวจคุณภาพกิจการสไตล์บัฟเฟตต์ (6 ข้อ) ---
                 rev_growth, earn_growth = d["rev_growth"], d["earn_growth"]
                 de_ratio, op_cf = d["de_ratio"], d["op_cf"]
 
@@ -1126,27 +1171,46 @@ elif active_tab == TAB_OPTIONS[4]:
                     if op_cf < 0: trap_reasons.append("กระแสเงินสดดำเนินงานติดลบ")
                 else: missing_fields.append("กระแสเงินสด")
 
+                if fcf is not None:
+                    checked_count += 1
+                    if fcf < 0: trap_reasons.append("กระแสเงินสดอิสระ (FCF) ติดลบ")
+                else: missing_fields.append("FCF")
+
+                if roe is not None:
+                    checked_count += 1
+                    if roe < 0.08: trap_reasons.append(f"ROE ต่ำ ({roe*100:.1f}%)")
+                else: missing_fields.append("ROE")
+
                 if is_abnormal_pe:
                     trap_reasons.append(f"P/E ต่ำผิดปกติ ({pe:.1f}x) ระวังกำไรพิเศษครั้งเดียว")
 
-                missing_note = f"  \nℹ️ *ข้อมูลที่ Yahoo ไม่มีให้ตรวจ: {', '.join(missing_fields)}*" if missing_fields else ""
+                is_buffett_moat = (
+                    (roe is not None and roe >= 0.15) and
+                    (fcf is not None and fcf > 0) and
+                    len(trap_reasons) == 0
+                )
+
+                missing_note = f"  \nℹ️ *ข้อมูลที่ไม่มีให้ตรวจ: {', '.join(missing_fields)}*" if missing_fields else ""
 
                 if checked_count == 0:
                     trap_level = "warning"
-                    trap_summary = "⚠️ **ไม่สามารถตรวจสุขภาพธุรกิจได้:** Yahoo Finance ไม่มีข้อมูลงบการเงินครบทั้ง 4 ข้อ"
+                    trap_summary = "⚠️ **ไม่สามารถตรวจสุขภาพธุรกิจได้:** ไม่มีข้อมูลงบการเงิน"
                 elif len(trap_reasons) >= 2:
                     trap_level = "error"
-                    trap_summary = f"🔴 **เสี่ยงกับดักหุ้นถูก / ข้อมูลผิดปกติ:** พบ {len(trap_reasons)} สัญญาณ — {', '.join(trap_reasons)}{missing_note}"
+                    trap_summary = f"🔴 **เสี่ยงกับดักหุ้นถูก / คุณภาพต่ำ:** พบ {len(trap_reasons)} สัญญาณ — {', '.join(trap_reasons)}{missing_note}"
                 elif len(trap_reasons) == 1:
                     trap_level = "warning"
                     trap_summary = f"🟡 **เฝ้าระวัง ({len(trap_reasons)}/{checked_count} ข้อ):** {trap_reasons[0]}{missing_note}"
                 else:
-                    if missing_fields:
+                    if is_buffett_moat:
+                        trap_level = "success"
+                        trap_summary = f"🏆 **เข้าตำราบัฟเฟตต์ (ROE {roe*100:.1f}% • FCF บวก):** กิจการแข็งแกร่ง สร้างเงินสดจริง{missing_note}"
+                    elif missing_fields:
                         trap_level = "warning"
-                        trap_summary = f"🟡 **ไม่พบสัญญาณถดถอย (แต่ตรวจได้แค่ {checked_count}/4 ข้อ)**{missing_note}"
+                        trap_summary = f"🟡 **ไม่พบสัญญาณถดถอย (ตรวจได้ {checked_count}/6 ข้อ)**{missing_note}"
                     else:
                         trap_level = "success"
-                        trap_summary = "🟢 **พื้นฐานแข็งแกร่ง:** ไม่พบสัญญาณธุรกิจถดถอย (ตรวจครบ 4/4 ข้อ)"
+                        trap_summary = "🟢 **พื้นฐานแข็งแกร่ง:** ไม่พบสัญญาณธุรกิจถดถอย (ตรวจครบ 6/6 ข้อ)"
 
                 fixed_div = (div_yield * 100 if div_yield < 1 else div_yield) if div_yield else None
 
@@ -1154,8 +1218,10 @@ elif active_tab == TAB_OPTIONS[4]:
                     "Symbol": sym, "SectorLabel": sector_label,
                     "AutoPE": auto_pe, "AutoMOS": auto_mos,
                     "Price": price, "FairValue": fair_value, "FVNote": fv_note,
-                    "MOS": mos_pct, "Graham": graham, "PEVal": pe_val, "Analyst": analyst_target,
-                    "PE": pe, "PBV": pbv, "DivYield": fixed_div,
+                    "MOS": mos_pct, "Graham": graham, "PEVal": pe_val,
+                    "DCFVal": dcf_val, "Analyst": analyst_target,
+                    "PE": pe, "PBV": pbv, "ROE": roe, "DivYield": fixed_div,
+                    "IsBuffettMoat": is_buffett_moat,
                     "TrapLevel": trap_level, "TrapSummary": trap_summary
                 })
             except Exception as e:
@@ -1164,23 +1230,28 @@ elif active_tab == TAB_OPTIONS[4]:
                 continue
 
         progress.empty()
+        # เรียงตัวที่เข้าตำราบัฟเฟตต์ + ไม่เสี่ยงกับดัก + ส่วนลดสูงสุดขึ้นก่อน
         val_results.sort(
-            key=lambda x: (x["TrapLevel"] != "error", x["MOS"] if x["MOS"] is not None else -999),
+            key=lambda x: (
+                x["TrapLevel"] != "error",
+                x["IsBuffettMoat"],
+                x["MOS"] if x["MOS"] is not None else -999
+            ),
             reverse=True
         )
         return val_results, ok_count, fv_count, fb_count, fail_count, last_err
 
-    btn_val_label = "🔄 สแกนอัปเดตหุ้นถูกใหม่" if is_auto_val else "💎 คำนวณราคาที่แท้จริงทันที"
+    btn_val_label = "🔄 สแกนอัปเดตหุ้นถูกสไตล์บัฟเฟตต์" if is_auto_val else "💎 คำนวณราคาที่แท้จริงทันที"
     manual_trigger = st.button(btn_val_label, type="primary", use_container_width=True)
 
-    auto_key = f"{scan_group}_auto_pe_mos_fb_v5"
+    auto_key = f"{scan_group}_{buffett_strict}_buffett_v6"
     need_auto_run = is_auto_val and (st.session_state.get("tab5_auto_key") != auto_key)
 
     if manual_trigger or need_auto_run:
         if is_auto_val:
             symbols = [s.replace(".BK", "") for s in selected_universe]
             if symbols:
-                res, ok_c, fv_c, fb_c, fail_c, err_msg = run_intrinsic_scan(symbols, True)
+                res, ok_c, fv_c, fb_c, fail_c, err_msg = run_intrinsic_scan(symbols, True, buffett_strict)
                 st.session_state["tab5_results"] = res[:top_n_val]
                 st.session_state["tab5_stats"] = (ok_c, fv_c, fb_c, fail_c, err_msg)
                 st.session_state["tab5_auto_key"] = auto_key
@@ -1189,7 +1260,7 @@ elif active_tab == TAB_OPTIONS[4]:
             if not symbols:
                 st.warning("กรุณาพิมพ์ชื่อหุ้นอย่างน้อย 1 ตัวครับ")
             else:
-                res, ok_c, fv_c, fb_c, fail_c, err_msg = run_intrinsic_scan(symbols, False)
+                res, ok_c, fv_c, fb_c, fail_c, err_msg = run_intrinsic_scan(symbols, False, False)
                 st.session_state["tab5_results"] = res
                 st.session_state["tab5_stats"] = (ok_c, fv_c, fb_c, fail_c, err_msg)
 
@@ -1205,15 +1276,13 @@ elif active_tab == TAB_OPTIONS[4]:
     saved_tab5 = st.session_state.get("tab5_results", None)
     if saved_tab5 is not None:
         if not saved_tab5:
-            if stats and stats[1] == 0:
-                st.error("⚠️ ไม่สามารถดึงงบการเงินได้ทั้งจาก `.info` และงบสำรองในรอบนี้ครับ ลองรอสักครู่แล้วกดสแกนกลุ่ม `SET50` ดูก่อนนะครับ")
-            else:
-                st.warning("🛑 ยังไม่พบหุ้นที่ถูกกว่าเกณฑ์ Auto MOS ของแต่ละกลุ่มในรอบสแกนนี้ครับ")
+            st.warning("🛑 ยังไม่พบหุ้นที่ผ่านเกณฑ์ส่วนลดและคุณภาพในรอบสแกนนี้ครับ")
         else:
-            st.caption(f"พบหุ้นที่น่าสนใจ **{len(saved_tab5)}** ตัว (เรียงตัวที่พื้นฐานดี + ส่วนลดสูงสุดขึ้นก่อน)")
+            st.caption(f"พบหุ้นที่น่าสนใจ **{len(saved_tab5)}** ตัว (เรียงตัวที่คุณภาพดี + ส่วนลดสูงสุดขึ้นก่อน)")
             for r in saved_tab5:
                 with st.container(border=True):
-                    st.markdown(f"### {r['Symbol']} · {r['SectorLabel']} — ราคาตลาด `{r['Price']:.2f} ฿`")
+                    moat_badge = " 🏆" if r.get("IsBuffettMoat") else ""
+                    st.markdown(f"### {r['Symbol']}{moat_badge} · {r['SectorLabel']} — ราคาตลาด `{r['Price']:.2f} ฿`")
                     if r["FairValue"] is not None and r["MOS"] is not None:
                         if r["MOS"] >= r["AutoMOS"]:
                             status_badge = f":green[**🟢 ถูกกว่ามูลค่า: {r['MOS']:+.1f}%** (เกณฑ์กลุ่ม ≥{r['AutoMOS']}%)]"
@@ -1237,7 +1306,7 @@ elif active_tab == TAB_OPTIONS[4]:
                             time_est = "⛔ **ราคาตลาดเกินมูลค่าที่ประเมินไว้แล้ว**"
                         st.caption(time_est)
                     else:
-                        st.warning("⚠️ ข้อมูลกำไร/บัญชีไม่เพียงพอสำหรับคำนวณมูลค่าอัตโนมัติ")
+                        st.warning("⚠️ ข้อมูลกำไร/กระแสเงินสดไม่เพียงพอสำหรับคำนวณมูลค่าอัตโนมัติ")
 
                     if r.get("TrapLevel") == "error":
                         st.error(r["TrapSummary"])
@@ -1246,12 +1315,14 @@ elif active_tab == TAB_OPTIONS[4]:
                     elif r.get("TrapLevel") == "success":
                         st.success(r["TrapSummary"])
 
-                    col1, col2, col3 = st.columns(3)
-                    col1.metric("Graham Number", f"{r['Graham']:.2f} ฿" if r["Graham"] else "-")
-                    col2.metric(f"P/E {r['AutoPE']}x (Auto)", f"{r['PEVal']:.2f} ฿" if r["PEVal"] else "-")
-                    col3.metric("เป้าโบรคเกอร์", f"{r['Analyst']:.2f} ฿" if r["Analyst"] else "-")
+                    col1, col2, col3, col4 = st.columns(4)
+                    col1.metric(f"P/E {r['AutoPE']}x", f"{r['PEVal']:.2f} ฿" if r["PEVal"] else "-")
+                    col2.metric("DCF เงินสดจริง", f"{r['DCFVal']:.2f} ฿" if r.get("DCFVal") else "-")
+                    col3.metric("Graham", f"{r['Graham']:.2f} ฿" if r["Graham"] else "-")
+                    col4.metric("เป้าโบรคฯ", f"{r['Analyst']:.2f} ฿" if r["Analyst"] else "-")
 
                     pe_str = f"{r['PE']:.1f}x" if r["PE"] else "-"
                     pbv_str = f"{r['PBV']:.2f}x" if r["PBV"] else "-"
+                    roe_str = f"{r['ROE']*100:.1f}%" if r.get("ROE") is not None else "-"
                     div_str = f"{r['DivYield']:.2f}%" if r["DivYield"] else "-"
-                    st.caption(f"P/E ปัจจุบัน: `{pe_str}` • P/BV: `{pbv_str}` • ปันผล (Div Yield): `{div_str}`")
+                    st.caption(f"P/E: `{pe_str}` • P/BV: `{pbv_str}` • ROE: `{roe_str}` • ปันผล: `{div_str}`")
