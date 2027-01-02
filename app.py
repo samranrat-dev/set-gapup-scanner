@@ -276,7 +276,6 @@ def get_auto_pe_and_mos(sector_str: str, symbol: str = ""):
     elif "financial" in sec:
         return 9, 15, "การเงิน/ธนาคาร"
     elif "real estate" in sec:
-        elif "real estate" in sec:
         return 7, 15, "อสังหาฯ"
     elif "utilit" in sec:
         return 12, 10, "สาธารณูปโภค/โรงไฟฟ้า"
