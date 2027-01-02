@@ -661,8 +661,12 @@ if market_mode.startswith("🇺🇸"):
                     continue
                 price = d["price"]
                 auto_pe, auto_mos, sector_label = get_us_auto_pe_and_mos(d["sector"], sym)
-                div_y = d["div_yield"]
-                fixed_div = (div_y * 100 if div_y < 1 else div_y) if div_y else None
+                # คำนวณ % ปันผลสดจาก เงินปันผลจริง / ราคาตลาด (แก้บั๊ก Yahoo ส่ง 0.74 แล้วโดนคูณ 100 เป็น 74%)
+
+                if d["div_rate"] and d["div_rate"] > 0 and price > 0:
+                    fixed_div = (d["div_rate"] / price) * 100.0
+                else:
+                    fixed_div = None
                 is_div = (fixed_div is not None and fixed_div >= 3.0)
                 stock_style = "💰 สายปันผล" if is_div else "🚀 สายเติบโต"
 
