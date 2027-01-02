@@ -276,7 +276,8 @@ def get_auto_pe_and_mos(sector_str: str, symbol: str = ""):
     elif "financial" in sec:
         return 9, 15, "การเงิน/ธนาคาร"
     elif "real estate" in sec:
-        return 10, 20, "อสังหาฯ"
+        elif "real estate" in sec:
+        return 7, 15, "อสังหาฯ"
     elif "utilit" in sec:
         return 12, 10, "สาธารณูปโภค/โรงไฟฟ้า"
     elif any(k in sec for k in ["health", "tech"]):
@@ -338,6 +339,19 @@ def fetch_fundamentals_with_fallback(sym: str):
     pe = info.get("trailingPE")
     pbv = info.get("priceToBook")
     div_yield = info.get("dividendYield")
+    div_rate = info.get("dividendRate")
+    if div_rate is None or div_rate == 0:
+        try:
+            divs = tkr.dividends
+            if divs is not None and not divs.empty:
+                one_year_ago = pd.Timestamp.now(tz=divs.index.tz) - pd.Timedelta(days=365)
+                recent_divs = divs[divs.index >= one_year_ago]
+                if not recent_divs.empty:
+                    div_rate = float(recent_divs.sum())
+                    if div_yield is None and price > 0:
+                        div_yield = (div_rate / float(price)) * 100.0
+        except Exception:
+            pass
     analyst_target = info.get("targetMeanPrice")
     sector = info.get("sector", "")
     rev_growth = info.get("revenueGrowth")
@@ -423,6 +437,7 @@ def fetch_fundamentals_with_fallback(sym: str):
         "rev_growth": rev_growth, "earn_growth": earn_growth,
         "de_ratio": de_ratio, "op_cf": op_cf,
         "fcf": fcf, "roe": roe, "dcf_val": dcf_val,
+        "div_rate": div_rate,
         "used_fallback": used_fallback
     }
 
